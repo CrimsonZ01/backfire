@@ -17,6 +17,14 @@ La red VMnet2 no tiene salida a internet. Los paneles solo escuchan en `127.0.0.
 
 ## Montaje
 
+Windows bloquea los scripts de PowerShell por defecto. Permítelos solo en la ventana que estés usando, cada vez que abras una:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force
+```
+
+Después, desde esta carpeta:
+
 ```powershell
 .\windows\Set-LabFirewall.ps1    # como administrador, una sola vez
 .\soc.ps1 up
