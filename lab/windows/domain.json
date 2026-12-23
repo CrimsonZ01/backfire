@@ -1,0 +1,14 @@
+{
+  "domain": "corp.lab",
+  "netbios": "CORP",
+  "comment": "Deliberately weak. Only for the isolated lab network.",
+  "users": [
+    {"name": "ana.ruiz"}, {"name": "luis.vega"}, {"name": "marta.gil"}, {"name": "pablo.sanz"},
+    {"name": "elena.mora"}, {"name": "hugo.leon"}, {"name": "sara.pons"}, {"name": "ivan.rey"},
+    {"name": "nora.cano"}, {"name": "raul.soto"}, {"name": "julia.vidal"},
+    {"name": "carlos.diaz", "password": "Invierno2026!", "flaw": "seasonal password: falls to spraying"},
+    {"name": "legacy_app", "password": "sunshine1!", "flaw": "no Kerberos pre-authentication: AS-REP roasting"},
+    {"name": "svc_backup", "password": "backup2020!", "spn": "backup/dc01.corp.lab", "flaw": "weak password, SPN and replication rights: Kerberoasting then DCSync"},
+    {"name": "breakglass", "protected": true}
+  ]
+}

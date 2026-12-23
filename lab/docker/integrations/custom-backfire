@@ -1,0 +1,37 @@
+#!/var/ossec/framework/python/bin/python3
+"""Wazuh integration: sign the alert and hand it to the responder.
+
+Wazuh calls it as: custom-backfire <alert file> <api key> <hook url>
+"""
+import hashlib
+import hmac
+import sys
+import time
+import urllib.request
+
+
+def build(body: bytes, key: str, url: str, now: int) -> urllib.request.Request:
+    stamp = str(now)
+    mac = hmac.new(key.encode(), stamp.encode() + b"." + body, hashlib.sha256).hexdigest()
+    return urllib.request.Request(url, data=body, method="POST", headers={
+        "Content-Type": "application/json",
+        "X-Backfire-Time": stamp,
+        "X-Backfire-Signature": mac,
+    })
+
+
+def main(argv: list) -> int:
+    with open(argv[1], "rb") as f:
+        body = f.read()
+    for attempt in range(3):  # the responder drops duplicates, so retrying is safe
+        try:
+            urllib.request.urlopen(build(body, argv[2], argv[3], int(time.time())), timeout=5)
+            return 0
+        except OSError as exc:
+            print(f"backfire: attempt {attempt + 1} failed: {exc}", file=sys.stderr)
+            time.sleep(1)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

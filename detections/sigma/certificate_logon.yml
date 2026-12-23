@@ -1,0 +1,23 @@
+title: Certificate Logon After Possible ADCS Abuse
+id: 0b1f1b0e-6a0a-4d55-9d5e-2f6a3b7c1103
+status: experimental
+description: A user logged on with a certificate (PKINIT). In a domain without smart cards this follows ADCS abuse such as ESC1.
+author: CrimsonZ01
+date: 2026-12-23
+tags:
+    - attack.credential-access
+    - attack.t1649
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4768
+        Status: '0x0'
+        CertThumbprint|re: '^[0-9A-Fa-f]{40}$'
+    filter_machine:
+        TargetUserName|endswith: '$'
+    condition: selection and not 1 of filter_*
+falsepositives:
+    - Smart cards and Windows Hello for Business
+level: high

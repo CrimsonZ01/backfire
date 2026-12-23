@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.env
+*.db
+*.pem
+*.key
+lab/docker/wazuh/
+lab/**/*.iso
+lab/**/*.vmdk
+runs/
+lab/secrets.json
+*.log

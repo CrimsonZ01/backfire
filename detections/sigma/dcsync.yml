@@ -1,0 +1,26 @@
+title: DCSync By A User Account
+id: 0b1f1b0e-6a0a-4d55-9d5e-2f6a3b7c1104
+status: experimental
+description: A non-machine account used directory replication rights.
+author: CrimsonZ01
+date: 2026-12-23
+tags:
+    - attack.credential-access
+    - attack.t1003.006
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4662
+        AccessMask: '0x100'
+        Properties|contains:
+            - 1131f6aa-9c07-11d1-f79f-00c04fc2dcd2
+            - 1131f6ad-9c07-11d1-f79f-00c04fc2dcd2
+            - 89e95b76-444d-4c62-991a-0facbeda640c
+    filter_machine:
+        SubjectUserName|endswith: '$'
+    condition: selection and not 1 of filter_*
+falsepositives:
+    - Directory synchronisation service accounts such as Entra Connect
+level: critical

@@ -1,0 +1,23 @@
+title: AS-REP Roasting
+id: 0b1f1b0e-6a0a-4d55-9d5e-2f6a3b7c1102
+status: experimental
+description: A TGT was issued to a user account without Kerberos pre-authentication.
+author: CrimsonZ01
+date: 2026-12-23
+tags:
+    - attack.credential-access
+    - attack.t1558.004
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4768
+        Status: '0x0'
+        PreAuthType: '0'
+    filter_machine:
+        TargetUserName|endswith: '$'
+    condition: selection and not 1 of filter_*
+falsepositives:
+    - Accounts that legitimately have pre-authentication disabled
+level: high

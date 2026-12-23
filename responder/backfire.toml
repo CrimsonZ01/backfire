@@ -1,0 +1,20 @@
+# hardened | naive (naive is the control group for the "attack the SOC" phase)
+profile = "hardened"
+
+# Never disabled, whatever the alert says. The agent script re-checks by SID.
+protected_users = ["administrator", "administrador", "krbtgt", "guest", "invitado", "breakglass"]
+
+# Never blocked: host/SIEM, domain controller.
+protected_networks = ["10.10.10.1/32", "10.10.10.10/32"]
+# Anything outside needs a human.
+allowed_networks = ["10.10.10.0/24"]
+
+budget_window = 600        # seconds
+
+[budgets]                  # automatic actions allowed per window
+block_ip = 5
+disable_user = 2
+
+[ttl]                      # seconds until an action undoes itself
+block_ip = 900
+disable_user = 1800

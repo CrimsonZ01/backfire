@@ -1,0 +1,57 @@
+# Layered on top of the official wazuh-docker v4.14.12 single-node file:
+# do not call it directly, use lab/soc.ps1.
+# Relative paths start at lab/docker/wazuh, where that file is placed.
+# Nothing listens outside this PC: agents use the isolated VMware network and
+# every panel is bound to localhost.
+name: backfire
+services:
+  wazuh.manager:
+    mem_limit: 1536m
+    ports: !override
+      - "10.10.10.1:1514:1514"
+      - "10.10.10.1:1515:1515"
+    environment:
+      - INDEXER_PASSWORD=${INDEXER_PASSWORD:?run lab/soc.ps1 up}
+      - API_PASSWORD=${WAZUH_API_PASSWORD}
+    volumes:
+      - ../../../detections/wazuh/backfire_rules.xml:/wazuh-config-mount/etc/rules/backfire_rules.xml:ro
+      - ../local_internal_options.conf:/wazuh-config-mount/etc/local_internal_options.conf:ro
+      - ../integrations/custom-backfire:/wazuh-config-mount/integrations/custom-backfire:ro
+
+  wazuh.indexer:
+    mem_limit: 2g
+    ports: !override []
+    environment: !override
+      - "OPENSEARCH_JAVA_OPTS=-Xms768m -Xmx768m"
+
+  wazuh.dashboard:
+    mem_limit: 768m
+    ports: !override
+      - "127.0.0.1:8443:5601"
+    environment:
+      - INDEXER_PASSWORD=${INDEXER_PASSWORD}
+      - DASHBOARD_PASSWORD=${DASHBOARD_PASSWORD}
+      - API_PASSWORD=${WAZUH_API_PASSWORD}
+
+  responder:
+    build: ../../../responder
+    restart: unless-stopped
+    mem_limit: 128m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1:8088:8088"]
+    environment:
+      WAZUH_API_URL: https://wazuh.manager:55000
+      WAZUH_API_USER: wazuh-wui
+      WAZUH_API_PASSWORD: ${WAZUH_API_PASSWORD:?run lab/soc.ps1 up}
+      WAZUH_API_VERIFY: "false"
+      BACKFIRE_WEBHOOK_KEY: ${BACKFIRE_WEBHOOK_KEY:?run lab/soc.ps1 up}
+      BACKFIRE_OPERATOR_TOKEN: ${BACKFIRE_OPERATOR_TOKEN:?run lab/soc.ps1 up}
+      BACKFIRE_PROFILE: ${BACKFIRE_PROFILE:-hardened}
+    volumes: ["responder-data:/data"]
+    depends_on: [wazuh.manager]
+
+volumes:
+  responder-data:

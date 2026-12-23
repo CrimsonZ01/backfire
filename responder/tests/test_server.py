@@ -1,0 +1,124 @@
+import http.client
+import importlib.machinery
+import importlib.util
+import json
+import os
+import socket
+import tempfile
+import threading
+import time
+import unittest
+
+from backfire.server import make_server, sign
+from helpers import ROOT, alert, engine
+
+KEY, TOKEN = b"k" * 32, "t" * 32
+
+
+class Server(unittest.TestCase):
+    def setUp(self):
+        self.engine, _ = engine()
+        self.server = make_server(self.engine, ("127.0.0.1", 0), KEY, TOKEN)
+        threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def ask(self, method, path, body=b"", headers=None):
+        c = http.client.HTTPConnection(*self.server.server_address, timeout=5)
+        try:
+            c.request(method, path, body, headers or {})
+            r = c.getresponse()
+            return r.status, r.read(), r.headers
+        finally:
+            c.close()
+
+    def post_alert(self, body, stamp=None, key=KEY):
+        stamp = str(int(time.time()) if stamp is None else stamp)
+        return self.ask("POST", "/alerts", body, {
+            "X-Backfire-Time": stamp, "X-Backfire-Signature": sign(key, stamp, body)})[0]
+
+    def wait_calls(self, count):
+        limit = time.time() + 5
+        while len(self.engine.executor.calls) < count and time.time() < limit:
+            time.sleep(0.01)
+        self.assertEqual(len(self.engine.executor.calls), count)
+
+    def test_signed_alert_acts(self):
+        self.assertEqual(self.post_alert(json.dumps(alert("100200")).encode()), 200)
+        self.wait_calls(1)
+
+    def test_a_slow_host_does_not_hold_up_wazuh(self):
+        release, original = threading.Event(), self.engine.executor.apply
+
+        def slow(action):
+            release.wait(5)
+            original(action)
+        self.engine.executor.apply = slow
+        began = time.time()
+        self.assertEqual(self.post_alert(json.dumps(alert("100200")).encode()), 200)
+        self.assertLess(time.time() - began, 2)
+        self.assertEqual(self.engine.executor.calls, [])
+        release.set()
+        self.wait_calls(1)
+
+    def test_forged_stale_or_unsigned_alerts_do_nothing(self):
+        body = json.dumps(alert("100200")).encode()
+        self.assertEqual(self.post_alert(body, key=b"x" * 32), 401)
+        self.assertEqual(self.post_alert(body, stamp=int(time.time()) - 301), 401)
+        self.assertEqual(self.ask("POST", "/alerts", body)[0], 401)
+        self.assertEqual(self.ask("POST", "/alerts", body, {
+            "X-Backfire-Time": "²", "X-Backfire-Signature": "a"})[0], 401)
+        self.assertEqual(self.engine.executor.calls, [])
+
+    def test_bad_bodies(self):
+        for body in (b"", b"{", b"[]", b"\xff", b"[" * 100_000):
+            self.assertEqual(self.post_alert(body), 400, body[:10])
+        # The deepest nesting that is still parsed must not hurt either.
+        deep = b'{"a":' * 499 + b"[]" + b"}" * 499
+        self.assertEqual(self.post_alert(deep), 400)
+        self.assertEqual(self.post_alert(json.dumps(alert("100200")).encode()), 200)
+
+    def test_panel_api_needs_the_token(self):
+        self.engine.handle(alert("100210"))
+        for method, path in (("GET", "/api/actions"), ("POST", "/api/actions/2/approve")):
+            self.assertEqual(self.ask(method, path)[0], 401)
+            self.assertEqual(self.ask(method, path, headers={"X-Operator-Token": "no"})[0], 401)
+        good = {"X-Operator-Token": TOKEN}
+        self.assertEqual(self.ask("POST", "/api/actions/2/approve", headers=good)[0], 200)
+        self.assertEqual(self.ask("POST", "/api/actions/2/approve", headers=good)[0], 409)
+        for path in ("/api/actions/2/handle", "/api/actions/x/approve"):
+            self.assertEqual(self.ask("POST", path, headers=good)[0], 404)
+
+    def raw(self, request):
+        with socket.create_connection(self.server.server_address, timeout=5) as s:
+            s.sendall(request)
+            return int(s.makefile("rb").readline().split()[1])
+
+    def test_requests_no_client_library_would_send(self):
+        head = b"Host: x\r\nX-Operator-Token: " + TOKEN.encode() + b"\r\nContent-Length: "
+        self.assertEqual(self.raw("POST /api/actions/²/approve HTTP/1.1\r\n".encode()
+                                  + head + b"0\r\n\r\n"), 404)
+        for length in (b"262145", b"-1", b"abc"):
+            self.assertEqual(self.raw(b"POST /alerts HTTP/1.1\r\n" + head + length + b"\r\n\r\n"), 413)
+
+    def test_panel_never_builds_html_from_data(self):
+        status, page, headers = self.ask("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertNotIn(b".innerHTML", page)
+        self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
+
+    def test_wazuh_integration_is_accepted(self):
+        path = str(ROOT / "lab/docker/integrations/custom-backfire")
+        loader = importlib.machinery.SourceFileLoader("custom_backfire", path)
+        module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(module)
+        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".json") as f:
+            json.dump(alert("100200"), f)
+        self.addCleanup(os.unlink, f.name)
+        url = "http://127.0.0.1:%d/alerts" % self.server.server_address[1]
+        self.assertEqual(module.main(["custom-backfire", f.name, KEY.decode(), url]), 0)
+        self.wait_calls(1)
+
+    def test_weak_secrets_are_refused(self):
+        with self.assertRaises(ValueError):
+            make_server(self.engine, ("127.0.0.1", 0), b"short", TOKEN)

@@ -1,0 +1,20 @@
+title: Kerberos Pre-Authentication Failure
+id: 0b1f1b0e-6a0a-4d55-9d5e-2f6a3b7c1105
+status: experimental
+description: Bad password over Kerberos. Building block for spraying, which needs 8 different users from one address in 120 s.
+author: CrimsonZ01
+date: 2026-12-23
+tags:
+    - attack.credential-access
+    - attack.t1110.003
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4771
+        Status: '0x18'
+    condition: selection
+falsepositives:
+    - Mistyped passwords
+level: informational
