@@ -1,5 +1,7 @@
 # Backfire
 
+[![Pruebas](https://github.com/CrimsonZ01/backfire/actions/workflows/tests.yml/badge.svg)](https://github.com/CrimsonZ01/backfire/actions/workflows/tests.yml)
+
 Un SOC para Active Directory que responde solo a los ataques. Y que también es atacado, para comprobar si su propia defensa se puede volver en su contra.
 
 > **Estado.** El laboratorio completo funciona y se ha probado con **ataques reales**. En la primera ronda el SOC detectó las cinco técnicas y no desactivó a ningún inocente, pero no impidió ninguna. Tras dos rondas de mejoras, el ataque de certificados, que daba el control total del dominio, **ya no funciona**: el servidor suspendió el certificado falso en 0,36 segundos y rechazó al atacante cuando intentó usarlo. Está contado, con los intentos fallidos incluidos, en el [informe de pentest](docs/informes/pentest.md) y en el [informe de incidente](docs/informes/incidente.md).
@@ -79,12 +81,14 @@ Once fallos que solo aparecieron al probar el sistema en marcha, entre ellos reg
 
 ## Pruebas
 
-| Qué | Cómo |
-|---|---|
-| Motor y reglas, sin laboratorio | `cd responder` y `python -m unittest discover -s tests` con `PYTHONPATH=.:tests` |
-| Reglas en el Wazuh real | `lab\test-rules.ps1` |
-| Respuesta en el servidor real | `lab\vm.ps1 test` |
-| Circuito completo | `lab\test-circuit.ps1` |
+| Qué | Cómo | Último resultado |
+|---|---|---|
+| Motor, reglas y servidor del panel, sin laboratorio | `cd responder` y `python -m unittest discover -s tests` con `PYTHONPATH=.:tests` | 62 de 62 |
+| Reglas en el Wazuh real | `lab\test-rules.ps1` | 51 de 51 |
+| Respuesta en el servidor real | `lab\vm.ps1 test` | 55 de 55 |
+| Circuito completo | `lab\test-circuit.ps1` | Correcto |
+
+Los resultados son del 25 de diciembre de 2026, con el laboratorio montado desde cero a partir de una copia limpia del repositorio. Las salidas completas están en [docs/pruebas.md](docs/pruebas.md).
 
 ## Montarlo
 
@@ -97,7 +101,7 @@ Es un laboratorio **vulnerable a propósito**. Úsalo solo en la red aislada que
 - `responder/` motor de respuesta en Python, sin dependencias externas
 - `detections/` reglas en Sigma y Wazuh, y eventos de prueba
 - `lab/` Wazuh en Docker, dominio y Kali en VMware
-- `docs/` informes, hallazgos y capturas
+- `docs/` informes, hallazgos, capturas y resultados de las pruebas
 
 ## Créditos
 

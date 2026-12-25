@@ -34,6 +34,8 @@ Después, desde esta carpeta:
 .\vm.ps1 seal                    # punto de partida limpio
 ```
 
+Crear el servidor tarda unos 25 minutos y no hay que tocar nada. La primera vez, Wazuh necesita un par de minutos para arrancar del todo.
+
 ## Uso
 
 ```powershell
