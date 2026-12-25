@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backfire</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-brand" viewBox="0 0 28 28"><path d="M4 7.5 10.5 14 4 20.5" class="there"/><path d="M24 7.5 17.5 14l6.5 6.5" class="back"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.4 10.4 3.4 3.4"/></symbol>
+  <symbol id="i-block_ip" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="m3.8 3.8 8.4 8.4"/></symbol>
+  <symbol id="i-disable_user" viewBox="0 0 16 16"><circle cx="6" cy="5" r="2.5"/><path d="M1.5 13.5c.3-2.8 2-4.3 4.5-4.3s4.2 1.5 4.5 4.3M11 5.5l3.5 3.5M14.5 5.5 11 9"/></symbol>
+  <symbol id="i-revoke_cert" viewBox="0 0 16 16"><path d="M7 11.5H2v-9h12v6M4.5 5.5h7M4.5 8h3"/><circle cx="11.2" cy="10.6" r="2"/><path d="M10 12.3V15l1.2-.8 1.2.8v-2.7"/></symbol>
+  <symbol id="i-pending" viewBox="0 0 16 16"><path d="M4 2h8M4 14h8M5 2c0 3.2 2.2 4 3 6-.8 2-3 2.8-3 6M11 2c0 3.2-2.2 4-3 6 .8 2 3 2.8 3 6"/></symbol>
+  <symbol id="i-sent" viewBox="0 0 16 16"><path d="M2 8h10M8.5 4.5 12 8l-3.5 3.5"/><path d="M14.5 3.5v9" stroke-dasharray="1.6 2"/></symbol>
+  <symbol id="i-active" viewBox="0 0 16 16"><path d="M8 1.7 13.2 3.6v4c0 3.2-2.1 5.5-5.2 6.8-3.1-1.3-5.2-3.6-5.2-6.8v-4z"/><path d="m5.6 8 1.7 1.7 3.2-3.4"/></symbol>
+  <symbol id="i-denied" viewBox="0 0 16 16"><path d="M8 1.7 13.2 3.6v4c0 3.2-2.1 5.5-5.2 6.8-3.1-1.3-5.2-3.6-5.2-6.8v-4z"/><path d="M5.6 7.8h4.8"/></symbol>
+  <symbol id="i-reverted" viewBox="0 0 16 16"><path d="M3 6h6.5a3.5 3.5 0 0 1 0 7H6.2"/><path d="M5.7 3.2 3 6l2.7 2.8"/></symbol>
+  <symbol id="i-rejected" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-failed" viewBox="0 0 16 16"><path d="M8 2.2 14.2 13H1.8zM8 6.4v3M8 11.2v.1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.9"/><path d="M8 1.3v1.6M8 13.1v1.6M1.3 8h1.6M13.1 8h1.6M3.3 3.3l1.1 1.1M11.6 11.6l1.1 1.1M12.7 3.3l-1.1 1.1M4.4 11.6l-1.1 1.1"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.2 9.7A5.6 5.6 0 0 1 6.3 2.8a5.6 5.6 0 1 0 6.9 6.9z"/></symbol>
+  <symbol id="i-exit" viewBox="0 0 16 16"><path d="M6.5 2.5h-4v11h4M10.2 5l3 3-3 3M13 8H6"/></symbol>
+  <symbol id="i-save" viewBox="0 0 16 16"><path d="M8 2v8M5 7.2 8 10l3-2.8M2.5 13.5h11"/></symbol>
+  <symbol id="i-filters" viewBox="0 0 16 16"><path d="M2 5h6.8M12.2 5H14M2 11h1.8M7.2 11H14"/><circle cx="10.5" cy="5" r="1.7"/><circle cx="5.5" cy="11" r="1.7"/></symbol>
+</svg>
+
+<section id="signin" class="signin" hidden>
+  <form id="login">
+    <svg class="logo" aria-hidden="true"><use href="#i-brand"/></svg>
+    <h1>Backfire</h1>
+    <p>Respuesta automática a ataques contra Active Directory.</p>
+    <label for="token">Token de operador</label>
+    <input id="token" type="password" autocomplete="off" spellcheck="false" aria-describedby="token-help token-error">
+    <p id="token-error" class="wrong" role="alert"></p>
+    <button class="primary">Entrar</button>
+    <p id="token-help" class="hint">Es el valor <code>BACKFIRE_OPERATOR_TOKEN</code> de <code>lab\docker\.env</code>. Puedes pegar la línea entera.</p>
+  </form>
+</section>
+
+<div id="app" class="app" hidden>
+  <header class="bar">
+    <h1 class="brand"><svg class="logo" aria-hidden="true"><use href="#i-brand"/></svg><span>Backfire</span></h1>
+    <div class="search" role="search">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="q" type="search" placeholder="Buscar cuenta, IP, técnica, regla…" aria-label="Buscar en las acciones" autocomplete="off" spellcheck="false">
+      <kbd aria-hidden="true">/</kbd>
+      <div id="tries" class="tries"></div>
+    </div>
+    <div class="status">
+      <span id="link" class="live" role="status"></span>
+      <span id="profile" class="profile"></span>
+      <button id="theme" class="quiet square" type="button"></button>
+      <button id="exit" class="quiet" type="button"><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg><span>Salir</span></button>
+    </div>
+  </header>
+  <aside id="rail" class="rail" aria-label="Filtros"></aside>
+  <main id="work" class="work" tabindex="-1">
+    <div class="brief">
+      <section id="queue" class="queue" aria-label="Acciones que esperan aprobación" hidden></section>
+      <section id="race" class="race" aria-label="Tiempo de respuesta"></section>
+    </div>
+    <section class="log" aria-label="Acciones">
+      <div class="log-head">
+        <h2>Acciones</h2>
+        <span id="count" class="count" role="status"></span>
+        <div id="chips" class="chips"></div>
+        <button id="open-rail" class="quiet" type="button"><svg class="icon" aria-hidden="true"><use href="#i-filters"/></svg><span>Filtros</span></button>
+        <button id="export" class="quiet" type="button"><svg class="icon" aria-hidden="true"><use href="#i-save"/></svg><span>Exportar CSV</span></button>
+      </div>
+      <table>
+        <thead><tr id="head"></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" class="empty" hidden></div>
+    </section>
+  </main>
+  <aside id="detail" class="detail" aria-label="Detalle de la acción" hidden></aside>
+</div>
+
+<dialog id="ask" aria-labelledby="ask-title" aria-describedby="ask-text">
+  <h2 id="ask-title"></h2>
+  <p id="ask-text"></p>
+  <div class="buttons"><button id="ask-no" type="button">Cancelar</button><button id="ask-yes" class="primary" type="button"></button></div>
+</dialog>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<noscript>Backfire necesita JavaScript.</noscript>
+</body>
+</html>

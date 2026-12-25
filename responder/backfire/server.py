@@ -17,6 +17,14 @@ MAX_SKEW = 300
 # A real alert has a few dozen brackets. Thousands of nested ones overflow the small
 # thread stack of Alpine and kill the process before Python can raise RecursionError.
 MAX_BRACKETS = 500
+# The whole panel. Nothing else is ever read from disk, so there is no path to walk out of.
+_WEB = {"/": ("index.html", "text/html; charset=utf-8"),
+        "/app.css": ("app.css", "text/css; charset=utf-8"),
+        "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+        "/icon.svg": ("icon.svg", "image/svg+xml")}
+# No inline code and nothing from outside: a name that slipped into the page could not run.
+_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
 def sign(key: bytes, timestamp: str, body: bytes) -> str:
@@ -27,7 +35,8 @@ def make_server(engine, address: tuple[str, int], webhook_key: bytes, operator_t
                 clock=time.time) -> ThreadingHTTPServer:
     if len(webhook_key) < 16 or len(operator_token) < 16:
         raise ValueError("secrets must have at least 16 characters")
-    panel = files("backfire").joinpath("panel.html").read_bytes()
+    web = files("backfire").joinpath("web")
+    pages = {path: (web.joinpath(name).read_bytes(), kind) for path, (name, kind) in _WEB.items()}
 
     class Handler(BaseHTTPRequestHandler):
         server_version, sys_version = "backfire", ""
@@ -44,9 +53,8 @@ def make_server(engine, address: tuple[str, int], webhook_key: bytes, operator_t
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
-            self.send_header("Content-Security-Policy",
-                             "default-src 'none'; style-src 'unsafe-inline'; "
-                             "script-src 'unsafe-inline'; connect-src 'self'")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", _CSP)
             self.end_headers()
             self.wfile.write(data)
 
@@ -62,8 +70,8 @@ def make_server(engine, address: tuple[str, int], webhook_key: bytes, operator_t
             return hmac.compare_digest(given.encode(), sign(webhook_key, stamp, body).encode())
 
         def do_GET(self):
-            if self.path == "/":
-                return self._reply(200, panel, "text/html; charset=utf-8")
+            if self.path in pages:
+                return self._reply(200, *pages[self.path])
             if self.path == "/health":
                 return self._reply(200, {"ok": True})
             if self.path != "/api/actions":
@@ -71,7 +79,7 @@ def make_server(engine, address: tuple[str, int], webhook_key: bytes, operator_t
             if not self._operator():
                 return self._reply(401, {"error": "operator token required"})
             self._reply(200, {"profile": engine.policy.profile, "now": clock(),
-                              "actions": engine.store.timeline()})
+                              "ttl": engine.policy.ttl, "actions": engine.store.timeline()})
 
         def do_POST(self):
             try:

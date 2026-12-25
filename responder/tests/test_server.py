@@ -1,14 +1,17 @@
 import http.client
 import importlib.machinery
 import importlib.util
+import inspect
 import json
 import os
+import re
 import socket
 import tempfile
 import threading
 import time
 import unittest
 
+from backfire import policy, store
 from backfire.server import make_server, sign
 from helpers import ROOT, alert, engine
 
@@ -101,11 +104,38 @@ class Server(unittest.TestCase):
         for length in (b"262145", b"-1", b"abc"):
             self.assertEqual(self.raw(b"POST /alerts HTTP/1.1\r\n" + head + length + b"\r\n\r\n"), 413)
 
+    def test_only_the_files_of_the_panel_are_served(self):
+        for path, kind in (("/", "text/html"), ("/app.css", "text/css"),
+                           ("/app.js", "text/javascript"), ("/icon.svg", "image/svg+xml")):
+            status, body, headers = self.ask("GET", path)
+            self.assertEqual((status, headers["Content-Type"].split(";")[0]), (200, kind))
+            self.assertTrue(body)
+        for path in ("/index.html", "/web/app.js", "/app.js/", "/../server.py", "/%2e%2e/server.py"):
+            self.assertEqual(self.ask("GET", path)[0], 404, path)
+
     def test_panel_never_builds_html_from_data(self):
-        status, page, headers = self.ask("GET", "/")
-        self.assertEqual(status, 200)
-        self.assertNotIn(b".innerHTML", page)
+        script = self.ask("GET", "/app.js")[1].decode()
+        for danger in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "Function("):
+            self.assertNotIn(danger, script)
+        _, page, headers = self.ask("GET", "/")
         self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
+        self.assertNotIn("unsafe", headers["Content-Security-Policy"])
+        # That policy blocks inline code, so the page would stop working without a word.
+        self.assertNotRegex(page.decode(), r"<script(?![^>]* src=)|<style|\sstyle=|\son\w+=")
+
+    def test_the_panel_has_words_for_everything_the_engine_says(self):
+        script, page = (self.ask("GET", path)[1].decode() for path in ("/app.js", "/"))
+        reasons = re.findall(r'(?:AUTO|APPROVAL|DENY), "([^"]+)"', inspect.getsource(policy))
+        self.assertGreater(len(reasons), 5)
+        for reason in (*reasons, store._BY_ITSELF):
+            self.assertIn(f'"{reason}": "', script)
+        for technique in policy._HARDENED:
+            self.assertIn(f"{technique}: [", script)
+        for state in (*store._OPEN, store.REVERTED, store.FAILED, store.DENIED, store.REJECTED):
+            self.assertIn(f'{state}: "', script)
+        for kind in policy.Policy().ttl:
+            self.assertIn(f'{kind}: "', script)
+            self.assertIn(f'id="i-{kind}"', page)
 
     def test_wazuh_integration_is_accepted(self):
         path = str(ROOT / "lab/docker/integrations/custom-backfire")
