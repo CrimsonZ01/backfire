@@ -44,6 +44,42 @@ Cada uno apareció al probar contra el sistema real, no leyendo el código.
 
 **Arreglo.** Rechazar los mensajes con demasiados corchetes antes de interpretarlos. Las pruebas de GitHub se ejecutan dentro de la misma imagen que se despliega.
 
+## 8. El certificado falso se pedía sin que nadie avisara
+
+**Qué pasaba.** Apareció al lanzar los ataques de verdad. La alerta saltó cuando el certificado se usó para entrar como administrador, pero el servidor había registrado la petición dos minutos antes, con quién la hacía y a nombre de quién. Ninguna regla lo miraba.
+
+**Arreglo.** Dos reglas, 100231 para la petición y 100232 para la emisión, y una acción nueva: el motor revoca el certificado sin esperar a nadie. En Wazuh una regla compara un campo con un patrón, no dos campos entre sí, así que el patrón lee los dos a la vez del evento ya convertido a JSON.
+
+Antes de revocar, el servidor abre el certificado y comprueba que sirve para entrar como otra cuenta. Así nadie puede usar el SOC para anular certificados legítimos. No fue suficiente, como cuenta el punto siguiente.
+
+## 9. La revocación llegaba tarde
+
+**Qué pasaba.** Al repetir el ataque con la revocación automática, el atacante volvió a entrar. Usó el certificado a los 8,1 segundos, escribiendo a mano, y la revocación llegó a los 11,5. El aviso iba del servidor a Wazuh, de ahí al motor, y volvía al servidor para arrancar un script que en frío tarda casi nueve segundos.
+
+**Arreglo.** El propio servidor revisa cada certificado en cuanto se emite. Pregunta a la autoridad de certificados diez veces por segundo y suspende los que sirven para entrar como otra cuenta. En 18 pruebas tardó entre 0,13 y 0,48 segundos, también recién arrancado. El motor queda como segunda barrera, registro y botón de deshacer. Y como mira el certificado, no el aviso de Windows, también caza los que esconden el nombre ajeno.
+
+**Resultado.** En el siguiente ataque real, el certificado quedó suspendido a los 0,36 segundos. El atacante lo usó a los 4,5 y el controlador lo rechazó.
+
+**Lo que no resuelve.** Un programa que pida y use el certificado en un solo paso puede adelantarse. Lo que lo evita del todo es corregir la plantilla.
+
+**Lo que aprendí.** No toda respuesta puede esperar a un SOC central. Cuanto menos margen deja un ataque, más cerca tiene que estar la defensa.
+
+## 10. Un laboratorio sin internet que esperaba a internet
+
+**Qué pasaba.** En dos de los cuatro ataques reales con certificados, la petición daba error de tiempo de espera en el equipo atacante, aunque el servidor sí emitía el certificado.
+
+**Cómo lo encontré.** Sospeché del DNS, pero al probarlo con prisas no se reproducía. Tuve que repetirlo como ocurría de verdad, tras más de un minuto sin actividad, y registrar qué nombres buscaba el servidor. Antes de emitir, la autoridad de certificados intentaba llegar a un sitio de actualizaciones de Microsoft, y sin internet la búsqueda tardaba 9,4 segundos en fallar.
+
+**Arreglo.** Desactivar la búsqueda de nombres externos en el DNS del laboratorio. Emitir un certificado pasó a costar menos de una décima.
+
+## 11. Una acción a la espera protegía al atacante
+
+**Qué pasaba.** El motor no abre dos veces la misma acción contra la misma cuenta. Kerberoasting deja «desactivar la cuenta» esperando a una persona. Si después esa cuenta hacía DCSync, que se responde sin preguntar, el motor veía la acción ya abierta y no hacía nada. Al atacante le bastaba con hacer antes algo menos grave.
+
+**Cómo lo encontré.** Probando el panel nuevo. Inyecté un DCSync de una cuenta que ya tenía una acción pendiente y en la pantalla no apareció nada.
+
+**Arreglo.** Si la alerta nueva no necesita a nadie, la acción que esperaba se ejecuta en ese momento y cuenta para el límite de acciones automáticas. La prueba del circuito completo pasa ahora por ese caso.
+
 ## Límite conocido
 
 El tope de acciones automáticas también se puede agotar a propósito: quien provoque muchas alertas hace que las siguientes esperen a una persona. Es una decisión consciente, porque prefiero una respuesta más lenta a un bloqueo masivo.

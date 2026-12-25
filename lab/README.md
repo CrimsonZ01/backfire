@@ -39,6 +39,7 @@ Después, desde esta carpeta:
 ```powershell
 .\reset.ps1                      # todo como el primer día
 .\reset.ps1 -Responder naive     # lo mismo, con el motor sin protecciones
+.\soc.ps1 up                      # cargar cambios en las reglas o en el motor
 .\vm.ps1 stop                    # apagar las máquinas
 .\soc.ps1 down                   # apagar Wazuh y el motor
 ```
@@ -49,4 +50,6 @@ Las contraseñas se generan al instalar y quedan en `docker\.env` y `secrets.jso
 
 - **DC01 no conecta con Wazuh.** Aplica `Set-LabFirewall.ps1`. Windows suele tener una regla que bloquea Docker en redes públicas, y un bloqueo gana siempre a un permiso.
 - **«DC01 froze while booting».** Junto a Hyper-V, VMware deja a veces el servidor congelado al arrancar. Es aleatorio; el script lo detecta y lo reinicia solo. Si pasa durante la instalación, repite `build` tras borrar la carpeta `dc`.
-- **Una acción se queda en espera.** Puede haberse agotado el límite de acciones automáticas (2 cuentas y 5 IPs cada 10 minutos). `.\soc.ps1 clean` lo pone a cero.
+- **«Kali started with a read-only disk».** Un componente de Kali falla a veces al arrancar y deja el disco en solo lectura. También es aleatorio, y el script reinicia la máquina.
+- **Un certificado aparece suspendido.** DC01 revisa cada certificado que emite con una tarea programada, «Backfire certificates», y suspende los que sirven para entrar como otra cuenta. Se deshace con *Revertir* en el panel.
+- **Una acción se queda en espera.** Puede haberse agotado el límite de acciones automáticas (2 cuentas, 5 IPs y 20 certificados cada 10 minutos). `.\soc.ps1 clean` lo pone a cero.

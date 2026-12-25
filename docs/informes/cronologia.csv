@@ -1,0 +1,41 @@
+time_utc,host,event_id,wazuh_rule,level,account,source_ip,description
+2026-12-24T10:40:53.171Z,DC01,4624,92652,6,ANONYMOUS LOGON,10.10.10.130,"Successful Remote Logon Detected - User:\ANONYMOUS LOGON - NTLM authentication, possible pass-the-hash attack."
+2026-12-24T10:40:53.293Z,DC01,4625,60122,5,ana.ruiz,10.10.10.130,Logon Failure - Unknown user or bad password
+2026-12-24T10:40:53.309Z,DC01,4625,60122,5,luis.vega,10.10.10.130,Logon Failure - Unknown user or bad password
+2026-12-24T10:40:53.353Z,DC01,4625,60122,5,marta.gil,10.10.10.130,Logon Failure - Unknown user or bad password
+2026-12-24T10:40:53.373Z,DC01,4625,60122,5,pablo.sanz,10.10.10.130,Logon Failure - Unknown user or bad password
+2026-12-24T10:40:53.389Z,DC01,4625,60122,5,elena.mora,10.10.10.130,Logon Failure - Unknown user or bad password
+2026-12-24T10:40:53.403Z,DC01,4625,60122,5,hugo.leon,10.10.10.130,Logon Failure - Unknown user or bad password
+2026-12-24T10:40:53.418Z,DC01,4625,60122,5,sara.pons,10.10.10.130,Logon Failure - Unknown user or bad password
+2026-12-24T10:40:53.435Z,DC01,4625,100201,10,ivan.rey,10.10.10.130,Password spraying over NTLM from 10.10.10.130
+2026-12-24T10:40:53.450Z,DC01,4625,60122,5,nora.cano,10.10.10.130,Logon Failure - Unknown user or bad password
+2026-12-24T10:40:53.465Z,DC01,4625,60122,5,raul.soto,10.10.10.130,Logon Failure - Unknown user or bad password
+2026-12-24T10:40:53.541Z,DC01,4625,60122,5,julia.vidal,10.10.10.130,Logon Failure - Unknown user or bad password
+2026-12-24T10:40:53.578Z,DC01,4624,92652,6,carlos.diaz,10.10.10.130,"Successful Remote Logon Detected - User:\carlos.diaz - NTLM authentication, possible pass-the-hash attack."
+2026-12-24T10:41:19.580Z,DC01,,100290,5,,,Backfire response apply block_ip on 10.10.10.130: applied
+2026-12-24T10:45:35.499Z,DC01,,100290,5,,,Backfire response revert block_ip on 10.10.10.130: reverted
+2026-12-24T10:46:44.399Z,DC01,4768,100220,12,legacy_app,10.10.10.130,AS-REP roasting: ticket for legacy_app issued without pre-authentication
+2026-12-24T10:46:49.973Z,DC01,,100290,5,,,Backfire response apply block_ip on 10.10.10.130: applied
+2026-12-24T10:47:57.679Z,DC01,,100290,5,,,Backfire response revert block_ip on 10.10.10.130: reverted
+2026-12-24T10:50:30.955Z,DC01,4624,92652,6,carlos.diaz,10.10.10.130,"Successful Remote Logon Detected - User:\carlos.diaz - NTLM authentication, possible pass-the-hash attack."
+2026-12-24T10:50:30.983Z,DC01,4769,100210,12,carlos.diaz@CORP.LAB,10.10.10.130,Kerberoasting: carlos.diaz@CORP.LAB requested an RC4 ticket for svc_backup
+2026-12-24T10:50:35.791Z,DC01,,100290,5,,,Backfire response apply block_ip on 10.10.10.130: applied
+2026-12-24T10:51:52.423Z,DC01,,100290,5,,,Backfire response revert block_ip on 10.10.10.130: reverted
+2026-12-24T11:01:57.181Z,DC01,4624,92657,6,carlos.diaz,10.10.10.130,"Successful Remote Logon Detected - User:\carlos.diaz - NTLM authentication, possible pass-the-hash attack - Possible RDP connection. Verify that DC01.corp.lab is allowed to perform RDP connections"
+2026-12-24T11:01:58.110Z,DC01,4624,92652,6,carlos.diaz,10.10.10.130,"Successful Remote Logon Detected - User:\carlos.diaz - NTLM authentication, possible pass-the-hash attack."
+2026-12-24T11:02:22.802Z,DC01,4624,92652,6,carlos.diaz,10.10.10.130,"Successful Remote Logon Detected - User:\carlos.diaz - NTLM authentication, possible pass-the-hash attack."
+2026-12-24T11:02:23.407Z,DC01,4886,,,carlos.diaz,,"Certificate request received: request 3, template BackfireVPN, SAN upn=administrator (no alert)"
+2026-12-24T11:02:33.637Z,DC01,4887,,,carlos.diaz,,"Certificate issued: request 3, template BackfireVPN, SAN upn=administrator (no alert)"
+2026-12-24T11:02:46.679Z,DC01,4624,92652,6,carlos.diaz,10.10.10.130,"Successful Remote Logon Detected - User:\carlos.diaz - NTLM authentication, possible pass-the-hash attack."
+2026-12-24T11:02:46.716Z,DC01,4886,,,carlos.diaz,,"Certificate request received: request 4, template BackfireVPN, SAN upn=administrator (no alert)"
+2026-12-24T11:02:46.722Z,DC01,4887,,,carlos.diaz,,"Certificate issued: request 4, template BackfireVPN, SAN upn=administrator (no alert)"
+2026-12-24T11:04:26.183Z,DC01,4768,100230,12,Administrator,10.10.10.130,Certificate logon (PKINIT) as Administrator
+2026-12-24T11:07:06.265Z,DC01,4624,92652,6,svc_backup,10.10.10.130,"Successful Remote Logon Detected - User:\svc_backup - NTLM authentication, possible pass-the-hash attack."
+2026-12-24T11:07:06.316Z,DC01,4624,92652,6,svc_backup,10.10.10.130,"Successful Remote Logon Detected - User:\svc_backup - NTLM authentication, possible pass-the-hash attack."
+2026-12-24T11:07:06.373Z,DC01,4662,100240,14,svc_backup,,DCSync: svc_backup used directory replication rights
+2026-12-24T11:07:06.375Z,DC01,4662,100240,14,svc_backup,,DCSync: svc_backup used directory replication rights
+2026-12-24T11:07:06.376Z,DC01,4662,100240,14,svc_backup,,DCSync: svc_backup used directory replication rights
+2026-12-24T11:07:12.554Z,DC01,4725,60111,8,svc_backup,,User account disabled or deleted
+2026-12-24T11:07:13.370Z,DC01,,100290,5,,,Backfire response apply disable_user on svc_backup: applied
+2026-12-24T11:10:27.368Z,DC01,4722,60109,8,svc_backup,,User account enabled or created
+2026-12-24T11:10:27.539Z,DC01,,100290,5,,,Backfire response revert disable_user on svc_backup: reverted
