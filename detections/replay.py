@@ -13,8 +13,10 @@ from xml.sax.saxutils import escape
 
 QUEUE = "/var/ossec/queue/sockets/queue"
 ALERTS = "/var/ossec/logs/alerts/alerts.json"
-OURS = {"100198", "100200", "100201", "100210", "100220", "100230", "100240"}
-KEYWORDS = {"AUDIT_SUCCESS": "0x8020000000000000", "AUDIT_FAILURE": "0x8010000000000000"}
+OURS = {"100198", "100200", "100201", "100210", "100220", "100230", "100231", "100232",
+        "100233", "100240"}
+KEYWORDS = {"AUDIT_SUCCESS": "0x8020000000000000", "AUDIT_FAILURE": "0x8010000000000000",
+            "WARNING": "0x80000000000000"}
 
 
 def message(event, record, source="EventChannel"):
@@ -24,12 +26,13 @@ def message(event, record, source="EventChannel"):
                    for k, v in event["eventdata"].items())
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f0Z")
     xml = ("<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System>"
-           "<Provider Name='Microsoft-Windows-Security-Auditing' "
+           f"<Provider Name='{system.get('providerName', 'Microsoft-Windows-Security-Auditing')}' "
            "Guid='{54849625-5478-4994-a5ba-3e3b0328c30d}'/>"
-           f"<EventID>{system['eventID']}</EventID><Version>0</Version><Level>0</Level>"
+           f"<EventID>{system['eventID']}</EventID><Version>0</Version>"
+           f"<Level>{3 if system['severityValue'] == 'WARNING' else 0}</Level>"
            f"<Task>0</Task><Opcode>0</Opcode><Keywords>{KEYWORDS[system['severityValue']]}</Keywords>"
            f"<TimeCreated SystemTime='{now}'/><EventRecordID>{record}</EventRecordID><Correlation/>"
-           "<Execution ProcessID='1' ThreadID='1'/><Channel>Security</Channel>"
+           f"<Execution ProcessID='1' ThreadID='1'/><Channel>{system.get('channel', 'Security')}</Channel>"
            "<Computer>DC01.corp.lab</Computer><Security/></System>"
            f"<EventData>{data}</EventData></Event>")
     return f"f:{source}:" + json.dumps({"Message": "", "Event": xml})
@@ -103,4 +106,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdin.reconfigure(encoding="utf-8-sig")  # a UTF-8 PowerShell console puts a mark in front
     sys.exit(inject(sys.argv[2]) if sys.argv[1:2] == ["--as-agent"] else main())

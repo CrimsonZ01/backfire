@@ -63,6 +63,46 @@
     <options>no_full_log</options>
   </rule>
 
+  <!-- Building block: a certificate in another name, seen before 100230. Rules compare a field
+       with a pattern, never two fields, so this pattern reads both from the decoded event.
+       Group 1 is the requester when it is a computer (its name ends in a dollar sign), group 2 when
+       it is a person. A person may only ask for that same user, a computer only for itself.
+       \x26 is the ampersand that separates several names. -->
+  <rule id="100229" level="0">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4886$|^4887$</field>
+    <regex type="pcre2">(?i)"requester":"(?:[^"\\]+\\+)?(?:([^"\\]+)\$|([^"\\]*[^"\\$]))".*?"attributes":".*?\b(?:upn=(?!(?:\1\$|\2)[@\x26\s"])|dns=(?!\1[.\x26\s"]))</regex>
+    <description>Certificate in another name</description>
+  </rule>
+
+  <rule id="100231" level="12">
+    <if_sid>100229</if_sid>
+    <field name="win.system.eventID">^4886$</field>
+    <description>Certificate request $(win.eventdata.requestId): $(win.eventdata.requester) asked for another identity. $(win.eventdata.attributes)</description>
+    <mitre><id>T1649</id></mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- From here on the forged certificate exists: this is the one the responder revokes. -->
+  <rule id="100232" level="14">
+    <if_sid>100229</if_sid>
+    <field name="win.system.eventID">^4887$</field>
+    <description>Certificate $(win.eventdata.requestId) issued to $(win.eventdata.requester) in another name. $(win.eventdata.attributes)</description>
+    <mitre><id>T1649</id></mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- What the revocation achieves: the controller turns the certificate away. Any other reason
+       (expired, unknown issuer) counts too, because the text depends on the server's language. -->
+  <rule id="100233" level="10">
+    <if_sid>61101</if_sid>
+    <field name="win.system.providerName">^Microsoft-Windows-Kerberos-Key-Distribution-Center$</field>
+    <field name="win.system.eventID">^21$</field>
+    <description>Certificate logon as $(win.eventdata.username) rejected: $(win.eventdata.status)</description>
+    <mitre><id>T1649</id></mitre>
+    <options>no_full_log</options>
+  </rule>
+
   <rule id="100240" level="14">
     <if_sid>60103</if_sid>
     <field name="win.system.eventID">^4662$</field>
@@ -80,5 +120,13 @@
     <decoded_as>json</decoded_as>
     <field name="backfire_action">^\d+$</field>
     <description>Backfire response $(backfire_verb) $(backfire_kind) on $(backfire_target): $(backfire_result)</description>
+  </rule>
+
+  <!-- The server does not wait for an order to suspend a forged certificate; this is how it tells. -->
+  <rule id="100234" level="14">
+    <decoded_as>json</decoded_as>
+    <field name="backfire_revoked">^\d+$</field>
+    <description>Certificate $(backfire_revoked) suspended by the server: $(backfire_requester) got it in the name of $(backfire_named)</description>
+    <mitre><id>T1649</id></mitre>
   </rule>
 </group>

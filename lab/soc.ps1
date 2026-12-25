@@ -13,6 +13,9 @@ $tag = 'v4.14.12'
 $docker = Join-Path $PSScriptRoot 'docker'
 $wazuh = Join-Path $docker 'wazuh'
 $envFile = Join-Path $docker '.env'
+$rulesFile = Join-Path (Split-Path $PSScriptRoot) 'detections\wazuh\backfire_rules.xml'
+$forwarded = '100200,100201,100210,100220,100230,100231,100232,100234,100240,100290'   # rules the responder gets
+$manager = 'backfire-wazuh.manager-1'
 $utf8 = New-Object Text.UTF8Encoding $false
 
 function Invoke-Docker {
@@ -97,7 +100,7 @@ kibanaserver:
     <name>custom-backfire</name>
     <hook_url>http://responder:8088/alerts</hook_url>
     <api_key>$($s.BACKFIRE_WEBHOOK_KEY)</api_key>
-    <rule_id>100200,100201,100210,100220,100230,100240,100290</rule_id>
+    <rule_id>$forwarded</rule_id>
     <alert_format>json</alert_format>
   </integration>
 </ossec_config>
@@ -113,11 +116,25 @@ kibanaserver:
         (($s.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join "`n") + "`n", $utf8)
 }
 
+# Wazuh reads its rules only when it starts and Docker does not notice edits inside mounted
+# files, so a rule added later would sit in the repository doing nothing. True: needs a restart.
+function Update-Rules {
+    $file = "$wazuh\config\wazuh_cluster\wazuh_manager.conf"
+    $text = [IO.File]::ReadAllText($file)
+    $new = [regex]::Replace($text, '(<name>custom-backfire</name>[\s\S]*?<rule_id>)[\d,]+', "`${1}$forwarded")
+    if ($new -ne $text) { [IO.File]::WriteAllText($file, $new, $utf8) }
+    if (-not (& docker ps -q --filter "name=^$manager`$")) { return $false }   # it will load them as it starts
+    $loaded = & docker exec $manager sh -c "sha256sum /var/ossec/etc/rules/backfire_rules.xml; grep -o '<rule_id>1002[0-9,]*' /var/ossec/etc/ossec.conf"
+    return "$loaded" -notlike "$((Get-FileHash $rulesFile).Hash)*<rule_id>$forwarded"
+}
+
 switch ($Command) {
     'up' {
         Initialize-Soc
+        $stale = Update-Rules
         $env:BACKFIRE_PROFILE = $Responder
         Invoke-Compose up -d --build --quiet-pull
+        if ($stale) { Write-Host 'Restarting Wazuh to load the new rules'; $null = Invoke-Docker restart $manager }
         Wait-Responder
         Write-Host "Wazuh:     https://127.0.0.1:8443  (admin)"
         Write-Host "Backfire:  http://127.0.0.1:8088   (profile: $Responder)"

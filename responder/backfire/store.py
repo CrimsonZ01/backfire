@@ -8,6 +8,7 @@ PENDING, RUNNING, ACTIVE = "pending", "running", "active"
 REVERTING, REVERTED, FAILED, DENIED, REJECTED = (
     "reverting", "reverted", "failed", "denied", "rejected")
 _OPEN = (PENDING, RUNNING, ACTIVE, REVERTING)
+_BY_ITSELF = "the server did it by itself"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS alerts (
@@ -57,6 +58,26 @@ class Store:
                  decision.reason, state, now)).lastrowid
         except sqlite3.IntegrityError:
             return None
+
+    def record_done(self, alert, kind: str, target: str, now: float) -> None:
+        """The host acted by itself. If an order was on its way, its times are corrected."""
+        settled = self._run(
+            "UPDATE actions SET state='active', reason=?, executed=?, confirmed=?, expires=NULL, error=NULL"
+            " WHERE agent_id=? AND kind=? AND target=? AND state IN ('pending','running','active')",
+            (_BY_ITSELF, alert.done, alert.done, alert.agent_id, kind, target)).rowcount
+        if not settled:
+            self._run(
+                "INSERT OR IGNORE INTO actions(alert_id,agent_id,kind,target,verdict,reason,state,"
+                "created,executed,confirmed) VALUES (?,?,?,?,'auto',?,'active',?,?,?)",
+                (alert.id, alert.agent_id, kind, target, _BY_ITSELF, now, alert.done, alert.done))
+
+    def date(self, alert, kind: str, target: str) -> None:
+        """This alert knows when it all started and the one that opened the action did not."""
+        self._run(
+            "UPDATE actions SET alert_id=? WHERE agent_id=? AND kind=? AND target=?"
+            " AND state IN ('pending','running','active','reverting')"
+            " AND (SELECT event_time FROM alerts WHERE id=alert_id) IS NULL",
+            (alert.id, alert.agent_id, kind, target))
 
     def move(self, action_id: int, old: str, new: str, **fields) -> bool:
         """Atomic state change; False if someone else got there first."""

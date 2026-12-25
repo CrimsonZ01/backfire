@@ -1,0 +1,28 @@
+title: Certificate Requested In Another Name
+id: 0b1f1b0e-6a0a-4d55-9d5e-2f6a3b7c1106
+status: experimental
+description: |
+    A certificate request declares the identity it wants. When that is not the requester's own, it is
+    ADCS abuse such as ESC1, seen before the certificate is used. Sigma cannot compare two fields of
+    one event, so this version reports every declared identity. The Wazuh rule leaves out those who
+    ask for themselves.
+author: CrimsonZ01
+date: 2026-12-24
+tags:
+    - attack.credential-access
+    - attack.t1649
+logsource:
+    product: windows
+    service: security
+    definition: Needs the Certification Services audit subcategory and the audit filter of the authority
+detection:
+    selection:
+        EventID: 4886
+        Attributes|contains:
+            - 'upn='
+            - 'dns='
+    condition: selection
+falsepositives:
+    - People and computers asking for their own name
+    - Administrators requesting web server certificates with request attributes
+level: high

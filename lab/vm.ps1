@@ -50,15 +50,45 @@ function Start-Dc {
     # Next to Hyper-V, VMware sometimes leaves the server frozen while it boots, using
     # almost no CPU and never finishing. It is random, and a hard reset clears it.
     if (-not (Test-Running $dcVmx)) { $null = Invoke-Vmrun start $dcVmx nogui }
-    foreach ($attempt in 1..4) {
+    foreach ($attempt in 1..8) {
         $limit = (Get-Date).AddSeconds(150)
         while ((Get-Date) -lt $limit) { if (Test-Directory) { return }; Start-Sleep 2 }
-        if ($attempt -lt 4) {
+        if ($attempt -lt 8) {
             Write-Host "DC01 froze while booting; hard reset ($attempt)"
             $null = Invoke-Vmrun reset $dcVmx hard
         }
     }
     throw 'DC01 does not finish booting'
+}
+
+function Start-Kali {
+    # Now and then one of Kali's own start-up helpers crashes and its disk stays read-only:
+    # no desktop and nothing can be saved. It is random, and a restart clears it.
+    $kali = Get-KaliVmx
+    if (-not (Test-Running $kali)) { $null = Invoke-Vmrun start $kali nogui }
+    foreach ($attempt in 1..4) {
+        Wait-Until 'Kali' 120 { $null = Invoke-Vmrun -gu kali -gp kali runProgramInGuest $kali /bin/true; $true }
+        try { $null = Invoke-Vmrun -gu kali -gp kali runProgramInGuest $kali /usr/bin/test -w /home/kali; return } catch { }
+        if ($attempt -lt 4) {
+            Write-Host "Kali started with a read-only disk; hard reset ($attempt)"
+            $null = Invoke-Vmrun reset $kali hard
+        }
+    }
+    throw 'Kali does not start properly'
+}
+
+# The snapshot keeps the response script of the day it was taken: bring the current one, and
+# start its watch over the certificates.
+function Update-Response {
+    $password = (Get-Content $secretFile -Raw | ConvertFrom-Json).administrator
+    Wait-Until 'VMware Tools' 120 {
+        foreach ($f in 'backfire-ar.cmd', 'backfire-ar.ps1') {
+            $null = Invoke-Vmrun -gu Administrator -gp $password copyFileFromHostToGuest $dcVmx "$PSScriptRoot\windows\$f" "C:\Program Files (x86)\ossec-agent\active-response\bin\$f"
+        }
+        $true
+    }
+    $null = Invoke-Dc 'Administrator' "& 'C:\Program Files (x86)\ossec-agent\active-response\bin\backfire-ar.ps1' install"
+    $null = Invoke-Dc 'Administrator' 'Set-DnsServerRecursion -Enable $false'   # see Set-Domain.ps1
 }
 
 function Invoke-Stage([string]$user, [string]$command, [string]$log) {
@@ -155,6 +185,7 @@ switch ($Command) {
     }
     'configure' { Set-Dc }
     'test' {
+        Update-Response
         $password = (Get-Content $secretFile -Raw | ConvertFrom-Json).administrator
         $user = 'CORP\Administrator'; $out = Join-Path $dcDir 'test-response.txt'
         $null = Invoke-Vmrun -gu $user -gp $password copyFileFromHostToGuest $dcVmx "$PSScriptRoot\windows\Test-Response.ps1" 'C:\backfire\Test-Response.ps1'
@@ -164,8 +195,8 @@ switch ($Command) {
     }
     'start' {
         Start-Dc
-        $kali = Get-KaliVmx
-        if (-not (Test-Running $kali)) { $null = Invoke-Vmrun start $kali nogui }
+        Update-Response
+        Start-Kali
     }
     'stop' { foreach ($v in (Get-KaliVmx), $dcVmx) { if (Test-Running $v) { $null = Invoke-Vmrun stop $v soft } } }
     'seal' {
@@ -179,7 +210,8 @@ switch ($Command) {
         $kali = Get-KaliVmx
         foreach ($v in $dcVmx, $kali) { $null = Invoke-Vmrun revertToSnapshot $v $snapshot }
         Start-Dc
-        $null = Invoke-Vmrun start $kali nogui
+        Update-Response
+        Start-Kali
     }
     'status' { Invoke-Vmrun list }
 }

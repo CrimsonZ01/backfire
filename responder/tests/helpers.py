@@ -14,7 +14,9 @@ CONFIG = {
     "allowed_networks": ["10.10.10.0/24"],
 }
 FIELDS = {"100200": "targetUserName", "100201": "targetUserName", "100210": "targetUserName",
-          "100220": "targetUserName", "100230": "targetUserName", "100240": "subjectUserName"}
+          "100220": "targetUserName", "100230": "targetUserName", "100231": "requester",
+          "100232": "requester",
+          "100240": "subjectUserName"}
 
 
 class Clock:

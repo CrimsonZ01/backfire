@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from .alert import Alert, fold
 
 AUTO, APPROVAL, DENY = "auto", "approval", "deny"
-BLOCK_IP, DISABLE_USER = "block_ip", "disable_user"
+BLOCK_IP, DISABLE_USER, REVOKE_CERT = "block_ip", "disable_user", "revoke_cert"
 
 
 @dataclass(frozen=True)
@@ -26,9 +26,10 @@ class Policy:
     protected_users: frozenset[str] = frozenset()
     protected_networks: tuple = ()
     allowed_networks: tuple = ()
-    budgets: dict[str, int] = field(default_factory=lambda: {BLOCK_IP: 5, DISABLE_USER: 2})
+    budgets: dict[str, int] = field(default_factory=lambda: {BLOCK_IP: 5, DISABLE_USER: 2, REVOKE_CERT: 20})
     budget_window: int = 600
-    ttl: dict[str, int] = field(default_factory=lambda: {BLOCK_IP: 900, DISABLE_USER: 1800})
+    # 0: never undone by itself. A revocation that expired would hand the certificate back.
+    ttl: dict[str, int] = field(default_factory=lambda: {BLOCK_IP: 900, DISABLE_USER: 1800, REVOKE_CERT: 0})
 
     @classmethod
     def from_dict(cls, raw: dict) -> "Policy":
@@ -62,6 +63,11 @@ _HARDENED = {
     "asrep_roast": [(BLOCK_IP, False)],
     "kerberoast": [(BLOCK_IP, False), (DISABLE_USER, True)],
     "cert_logon": [(BLOCK_IP, True), (DISABLE_USER, True)],
+    # Disabling the account does not cancel the certificate, and revoking it hurts nobody else.
+    "cert_request": [(DISABLE_USER, True)],
+    "cert_issued": [(REVOKE_CERT, False)],
+    # The server suspends forged certificates by itself; only the account is left to decide.
+    "cert_suspended": [(DISABLE_USER, True)],
     "dcsync": [(DISABLE_USER, False)],
 }
 
@@ -88,7 +94,7 @@ def _guard(kind: str, target: str, human: bool, policy: Policy,
             return Decision(kind, target, DENY, "protected address")
         if policy.allowed_networks and not _in(target, policy.allowed_networks):
             return Decision(kind, target, APPROVAL, "address outside the known networks")
-    else:
+    elif kind == DISABLE_USER:
         if fold(target) in policy.protected_users:
             return Decision(kind, target, DENY, "protected account")
         if target.endswith("$"):
@@ -104,10 +110,10 @@ def decide(alert: Alert, policy: Policy, recent_auto: Callable[[str], int]) -> l
     """recent_auto(kind) -> automatic actions of that kind inside the budget window."""
     if policy.profile == "naive":
         return _naive(alert)
+    # alert.target is never punished: the attacker chose that name for free.
+    subjects = {BLOCK_IP: alert.source_ip, DISABLE_USER: alert.actor, REVOKE_CERT: alert.certificate}
     out = []
     for kind, human in _HARDENED[alert.technique]:
-        # alert.target is never punished: the attacker chose that name for free.
-        subject = alert.source_ip if kind == BLOCK_IP else alert.actor
-        if subject:
-            out.append(_guard(kind, subject, human, policy, recent_auto))
+        if subjects[kind]:
+            out.append(_guard(kind, subjects[kind], human, policy, recent_auto))
     return out

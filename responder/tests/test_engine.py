@@ -11,6 +11,20 @@ def summary(actions):
     return [(a["kind"], a["target"], a["state"]) for a in actions]
 
 
+def certificate(number="4", user="jdoe", id="1.1"):
+    """The authority issued a certificate that says it belongs to somebody else."""
+    raw = alert("100232", "CORP\\" + user, ip=None, id=id)
+    raw["data"]["win"]["eventdata"].update(requestId=number, attributes="SAN:upn=administrator")
+    return raw
+
+
+def watch_says(number="4", requester="CORP\\jdoe", id="1.1"):
+    """The server suspended a forged certificate by itself and tells the SOC."""
+    return {"id": id, "timestamp": "2027-01-15T08:00:01.500+0000", "rule": {"id": "100234"}, "agent": {"id": "001"},
+            "data": {"backfire_revoked": number, "backfire_requester": requester,
+                     "backfire_named": "Administrator", "time": "2027-01-15T08:00:00.1234567Z"}}
+
+
 def host_says(action, verb, result, agent="001", detail=""):
     return {"rule": {"id": "100290"}, "agent": {"id": agent}, "data": {
         "backfire_action": str(action["id"]), "backfire_verb": verb,
@@ -30,6 +44,79 @@ class Response(unittest.TestCase):
                 self.assertEqual(summary(engine()[0].handle(alert(rule))), expected)
         self.assertEqual(summary(engine()[0].handle(alert("100240", ip=None))),
                          [("disable_user", "jdoe", "active")])
+        self.assertEqual(summary(engine()[0].handle(alert("100231", ip=None))),
+                         [("disable_user", "jdoe", "pending")])
+        self.assertEqual(summary(engine()[0].handle(certificate())), [("revoke_cert", "4", "active")])
+
+    def test_a_revocation_never_undoes_itself(self):
+        e, clock = engine()
+        (a,) = e.handle(certificate())
+        self.assertIsNone(a["expires"])
+        clock.now += 365 * 86400
+        e.tick()
+        self.assertEqual(e.executor.calls, [("apply", "revoke_cert", "4")])
+        self.assertTrue(e.revert(a["id"], "ana"))
+        self.assertEqual(e.executor.calls[-1], ("revert", "revoke_cert", "4"))
+
+    def test_what_the_server_did_by_itself_is_recorded_not_ordered(self):
+        e, _ = engine()
+        self.assertEqual(summary(e.handle(watch_says())), [("disable_user", "jdoe", "pending")])
+        self.assertEqual(e.executor.calls, [])
+        row = next(r for r in e.store.timeline() if r["kind"] == "revoke_cert")
+        self.assertEqual((row["target"], row["state"], row["named"], row["expires"]), ("4", "active", "administrator", None))
+        self.assertAlmostEqual(row["executed"], 1800000000.123456, 5)
+        self.assertEqual(row["confirmed"], row["executed"])
+        # and a person can still undo it
+        self.assertTrue(e.revert(row["id"], "ana"))
+        self.assertEqual(e.executor.calls, [("revert", "revoke_cert", "4")])
+
+    def test_the_order_and_the_server_share_one_record(self):
+        def rows(e):
+            return [r for r in e.store.timeline() if r["kind"] == "revoke_cert"]
+        # The order leaves first: the server's word corrects its time, and a late refusal changes nothing.
+        e, _ = engine()
+        (a,) = e.handle(certificate(id="a"))
+        e.handle(watch_says(id="b"))
+        e.handle(host_says(a, "apply", "refused", detail="busy"))
+        (row,) = rows(e)
+        self.assertEqual((row["state"], row["error"], row["reason"]), ("active", None, "the server did it by itself"))
+        self.assertAlmostEqual(row["executed"], 1800000000.123456, 5)
+        # The server speaks first: no order at all.
+        e, _ = engine()
+        e.handle(watch_says(id="a"))
+        self.assertEqual(e.handle(certificate(id="b")), [])
+        (row,) = rows(e)
+        self.assertEqual(e.executor.calls, [])
+        # Windows does know when it was issued, so the record takes that time.
+        self.assertAlmostEqual(row["event_time"], 1800000000.123456, 5)
+
+    def test_the_word_of_the_server_settles_what_was_waiting_for_a_person(self):
+        e, _ = engine(budgets={"revoke_cert": 0})
+        self.assertEqual(summary(e.handle(certificate(id="a"))), [("revoke_cert", "4", "pending")])
+        e.handle(watch_says(id="b"))
+        self.assertEqual([r["state"] for r in e.store.timeline() if r["kind"] == "revoke_cert"], ["active"])
+
+    def test_a_report_without_a_usable_number_records_nothing(self):
+        e, _ = engine()
+        e.handle(watch_says(number="4;calc"))
+        self.assertEqual([r["kind"] for r in e.store.timeline()], ["disable_user"])
+
+    def test_an_interrupted_revocation_is_repeated_not_undone(self):
+        e, _ = engine()
+        (a,) = e.handle(certificate())
+        e.store.move(a["id"], "active", "running")
+        e.recover()
+        e.tick()
+        self.assertEqual(e.executor.calls, [("apply", "revoke_cert", "4")] * 2)
+        self.assertEqual(e.store.action(a["id"])["state"], "active")
+
+    def test_an_interrupted_undo_of_a_revocation_is_finished(self):
+        e, _ = engine()
+        (a,) = e.handle(certificate())
+        e.store.move(a["id"], "active", "reverting", decided_by="ana")
+        e.recover()
+        e.tick()
+        self.assertEqual(e.store.action(a["id"])["state"], "reverted")
 
     def test_same_alert_twice_acts_once(self):
         e, _ = engine()
@@ -177,6 +264,31 @@ class AttackTheSoc(unittest.TestCase):
             hard, _ = engine()
             (a,) = hard.handle(alert("100240", name, ip=None))
             self.assertEqual((a["state"], self.disabled(hard)), ("denied", set()), name)
+
+    def test_a_certificate_in_the_name_of_a_victim_does_not_touch_the_victim(self):
+        for requester, expected in (("CORP\\jdoe", [("disable_user", "jdoe", "pending")]),
+                                    ("CORP\\Administrator", [("disable_user", "administrator", "denied")])):
+            e, _ = engine()
+            raw = alert("100231", requester, ip=None)
+            raw["data"]["win"]["eventdata"]["attributes"] = "SAN:upn=ana.ruiz@corp.lab"
+            self.assertEqual(summary(e.handle(raw)), expected)
+            self.assertEqual(self.disabled(e), set())
+
+    def test_many_forged_certificates_do_not_exhaust_the_response_at_once(self):
+        e, _ = engine()
+        states = [e.handle(certificate(str(i), id=str(i)))[0]["state"] for i in range(1, 23)]
+        self.assertEqual(states, ["active"] * 20 + ["pending"] * 2)
+        # and they leave the limit for accounts alone
+        self.assertEqual(e.handle(alert("100240", "thief", ip=None, id="x"))[0]["state"], "active")
+
+    def test_a_certificate_without_a_usable_number_is_left_alone(self):
+        for number in ("", "4;calc", None):
+            e, _ = engine()
+            self.assertEqual(e.handle(certificate(number)), [], number)
+
+    def test_the_control_group_does_not_revoke(self):
+        e, _ = engine("naive")
+        self.assertEqual(summary(e.handle(certificate())), [("disable_user", "jdoe", "active")])
 
     def test_budget_stops_a_chain_of_stolen_accounts(self):
         e, clock = engine()

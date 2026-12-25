@@ -1,0 +1,20 @@
+title: Certificate Logon Rejected By The Domain Controller
+id: 0b1f1b0e-6a0a-4d55-9d5e-2f6a3b7c1108
+status: experimental
+description: The controller turned a client certificate away. After a revocation it means that somebody still holds the forged certificate.
+author: CrimsonZ01
+date: 2026-12-24
+tags:
+    - attack.credential-access
+    - attack.t1649
+logsource:
+    product: windows
+    service: system
+detection:
+    selection:
+        Provider_Name: Microsoft-Windows-Kerberos-Key-Distribution-Center
+        EventID: 21
+    condition: selection
+falsepositives:
+    - Expired smart cards
+level: medium

@@ -89,6 +89,9 @@ if ($name -notin (Get-ADObject $service -Properties certificateTemplates).certif
     Set-ADObject $service -Add @{ certificateTemplates = $name }
 }
 Invoke-Native certutil.exe -setreg 'CA\AuditFilter' 127
+# There is no internet here. Without this, the authority looks for a Microsoft site before
+# issuing and waits ten seconds for the answer, more than many clients do.
+Set-DnsServerRecursion -Enable $false
 Restart-Service CertSvc
 $null = Wait-Authority
 Invoke-Native certutil.exe -pulse      # the controller needs its own certificate for PKINIT
@@ -125,6 +128,7 @@ if ($conf -notmatch 'backfire\\actions\.json') {
     [IO.File]::WriteAllText("$agent\ossec.conf", $conf)
 }
 Set-Service WazuhSvc -StartupType Automatic
+& "$agent\active-response\bin\backfire-ar.ps1" install
 Restart-Service WazuhSvc
 Stop-Transcript
 'stage2 ok' | Set-Content C:\backfire\stage2.done

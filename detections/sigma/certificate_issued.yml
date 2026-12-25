@@ -1,0 +1,27 @@
+title: Certificate Issued In Another Name
+id: 0b1f1b0e-6a0a-4d55-9d5e-2f6a3b7c1107
+status: experimental
+description: |
+    The authority issued a certificate that declares an identity. When that is not the requester's
+    own, the forged certificate already exists and must be revoked. Like certificate_request, this
+    version cannot compare two fields, so it also reports those who ask for themselves.
+author: CrimsonZ01
+date: 2026-12-24
+tags:
+    - attack.credential-access
+    - attack.t1649
+logsource:
+    product: windows
+    service: security
+    definition: Needs the Certification Services audit subcategory and the audit filter of the authority
+detection:
+    selection:
+        EventID: 4887
+        Attributes|contains:
+            - 'upn='
+            - 'dns='
+    condition: selection
+falsepositives:
+    - People and computers asking for their own name
+    - Administrators requesting web server certificates with request attributes
+level: critical

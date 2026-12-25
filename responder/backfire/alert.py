@@ -6,12 +6,15 @@ is validated here, once, before any decision is made.
 from __future__ import annotations
 
 import ipaddress
+import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
 # Characters Active Directory forbids in a sAMAccountName.
 _BAD_USER_CHARS = set('"/\\[]:;|=,+*?<>@')
+# Identities in a certificate request: "SAN:upn=ana@corp.lab&dns=ws01.corp.lab".
+_ASKED_NAME = re.compile(r"\b(?:upn|dns)=([^&\s]+)", re.IGNORECASE)
 
 
 class InvalidAlert(ValueError):
@@ -33,6 +36,17 @@ def clean_user(raw: object) -> str | None:
     if any(c in _BAD_USER_CHARS or not c.isprintable() for c in name):
         return None
     return name
+
+
+def asked_name(raw: object, requester: str | None) -> str | None:
+    """First identity in a certificate request that is not the requester's own."""
+    names = map(clean_user, _ASKED_NAME.findall(raw)) if isinstance(raw, str) else ()
+    return next((n for n in names if n and n != requester), None)
+
+
+def clean_number(raw: object) -> str | None:
+    """Request number in the certificate authority. It ends up in a command on the server."""
+    return raw if isinstance(raw, str) and re.fullmatch(r"[0-9]{1,9}", raw) else None
 
 
 def fold(name: str) -> str:
@@ -91,6 +105,8 @@ class Alert:
     target: str | None     # account that was merely named in the request
     event_time: float | None
     alert_time: float | None
+    certificate: str | None = None    # number of the certificate request
+    done: float | None = None         # when the host acted by itself, without waiting for an order
 
 
 # rule id -> (technique, field holding the actor, field holding the target)
@@ -100,6 +116,9 @@ RULES: dict[str, tuple[str, str | None, str | None]] = {
     "100210": ("kerberoast", "targetUserName", None),
     "100220": ("asrep_roast", None, "targetUserName"),
     "100230": ("cert_logon", "targetUserName", None),
+    "100231": ("cert_request", "requester", "attributes"),
+    "100232": ("cert_issued", "requester", "attributes"),
+    "100234": ("cert_suspended", "backfire_requester", "backfire_named"),
     "100240": ("dcsync", "subjectUserName", None),
 }
 
@@ -123,14 +142,22 @@ def parse(raw: object) -> Alert | None:
     win = win if isinstance(win, dict) else {}
     event = win.get("eventdata") if isinstance(win.get("eventdata"), dict) else {}
     system = win.get("system") if isinstance(win.get("system"), dict) else {}
+    done = None
+    if actor_field and actor_field.startswith("backfire_"):    # our own script speaks, not Windows
+        event = data if isinstance(data, dict) else {}
+        done = parse_time(event.get("time"))
+    actor = clean_user(event.get(actor_field)) if actor_field else None
+    named = event.get(target_field) if target_field else None
     return Alert(
         id=alert_id,
         rule_id=str(rule["id"]),
         technique=technique,
         agent_id=agent_id,
         source_ip=clean_ip(event.get("ipAddress")),
-        actor=clean_user(event.get(actor_field)) if actor_field else None,
-        target=clean_user(event.get(target_field)) if target_field else None,
+        actor=actor,
+        target=asked_name(named, actor) if target_field == "attributes" else clean_user(named),
         event_time=parse_time(system.get("systemTime")),
         alert_time=parse_time(raw.get("timestamp")),
+        certificate=clean_number(event.get("requestId") or event.get("backfire_revoked")),
+        done=done,
     )

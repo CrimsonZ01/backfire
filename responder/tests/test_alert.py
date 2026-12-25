@@ -35,6 +35,35 @@ class Parsing(unittest.TestCase):
             self.assertIsNone(a.actor)
             self.assertEqual(a.target, "victim")
 
+    def test_certificate_request_says_who_asked_and_in_whose_name(self):
+        for attributes, name in {
+                "CertificateTemplate:VPN SAN:upn=Administrator@corp.lab": "administrator",
+                "SAN:upn=jdoe@corp.lab&upn=ana.ruiz": "ana.ruiz",
+                "SAN:dns=dc01.corp.lab": "dc01.corp.lab",
+                "SAN:upn=jdoe@corp.lab": None, "SAN:upn=": None, "SAN:upn=<b>": None,
+                "CertificateTemplate:User": None, None: None, 5: None}.items():
+            raw = alert("100231", "CORP\\JDoe", ip=None)
+            raw["data"]["win"]["eventdata"]["attributes"] = attributes
+            a = parse(raw)
+            self.assertEqual((a.technique, a.actor, a.target), ("cert_request", "jdoe", name), attributes)
+
+    def test_certificate_number(self):
+        for number, want in {"4": "4", "123456789": "123456789", "1234567890": None, "4;calc": None,
+                             "4\n": None, "-4": None, "٤": None, "": None, None: None, 4: None}.items():
+            raw = alert("100232", ip=None)
+            raw["data"]["win"]["eventdata"]["requestId"] = number
+            self.assertEqual(parse(raw).certificate, want, repr(number))
+
+    def test_report_of_the_server_itself(self):
+        a = parse({**alert("100210"), "rule": {"id": "100234"}, "data": {
+            "backfire_revoked": "7", "backfire_requester": "CORP\\JDoe", "backfire_named": "Administrator",
+            "time": "2027-01-15T08:00:00.1234567Z"}})
+        self.assertEqual((a.technique, a.actor, a.target, a.certificate, a.source_ip),
+                         ("cert_suspended", "jdoe", "administrator", "7", None))
+        self.assertAlmostEqual(a.done, 1800000000.123456, 5)
+        self.assertIsNone(a.event_time)    # when it was issued, the server only knows to the second
+        self.assertIsNone(parse(alert("100210")).done)
+
     def test_unknown_rule_is_ignored(self):
         self.assertIsNone(parse({**alert("100210"), "rule": {"id": "5710"}}))
 

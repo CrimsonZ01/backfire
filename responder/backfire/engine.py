@@ -8,7 +8,7 @@ from collections.abc import Callable
 
 from . import store as st
 from .alert import parse
-from .policy import APPROVAL, AUTO, Policy, decide
+from .policy import APPROVAL, AUTO, REVOKE_CERT, Policy, decide
 
 log = logging.getLogger("backfire")
 CONFIRM_RULE = "100290"
@@ -22,9 +22,15 @@ class Engine:
         self._decide = threading.Lock()
 
     def recover(self) -> None:
-        """After a crash we cannot know if an action landed, so undo it."""
+        """After a crash we cannot know if an action landed, so undo it.
+
+        What never expires is repeated instead: undoing it would favour the attacker.
+        """
         for a in self.store.interrupted():
-            self.store.move(a["id"], a["state"], st.ACTIVE, expires=self.clock())
+            if a["state"] == st.RUNNING and not self.policy.ttl[a["kind"]]:
+                self._apply(a["id"])
+            else:
+                self.store.move(a["id"], a["state"], st.ACTIVE, expires=self.clock())
 
     def handle(self, raw: object) -> list[dict]:
         accepted = self.accept(raw)
@@ -42,12 +48,16 @@ class Engine:
         with self._decide:
             if not self.store.add_alert(alert, now):
                 return []
+            if alert.done is not None and alert.certificate:
+                self.store.record_done(alert, REVOKE_CERT, alert.certificate, now)
             since = now - self.policy.budget_window
             for d in decide(alert, self.policy, lambda k: self.store.recent_auto(k, since)):
                 state = {AUTO: st.RUNNING, APPROVAL: st.PENDING}.get(d.verdict, st.DENIED)
                 action_id = self.store.add_action(alert, d, state, now)
                 if action_id is not None:
                     ready.append((action_id, state))
+                elif alert.event_time is not None:
+                    self.store.date(alert, d.kind, d.target)
         return ready
 
     def execute(self, accepted: list[tuple[int, str]]) -> None:
@@ -71,7 +81,7 @@ class Engine:
         detail = f"refused by the host: {data.get('backfire_detail', '')}"[:300]
         if result == "applied":
             self.store.confirm(action["id"], self.clock())
-        elif result == "refused" and verb == "apply":
+        elif result == "refused" and verb == "apply" and action["confirmed"] is None:
             for state in (st.RUNNING, st.ACTIVE):
                 self.store.move(action["id"], state, st.FAILED, error=detail)
         elif result == "refused" and verb == "revert":
@@ -88,9 +98,9 @@ class Engine:
             log.exception("action %s failed", action_id)
             self.store.move(action_id, st.RUNNING, st.FAILED, error=str(exc)[:300])
             return False
-        now = self.clock()
+        now, ttl = self.clock(), self.policy.ttl[a["kind"]]
         return self.store.move(action_id, st.RUNNING, st.ACTIVE, executed=now,
-                               expires=now + self.policy.ttl[a["kind"]])
+                               expires=now + ttl if ttl else None)
 
     def approve(self, action_id: int, who: str) -> bool:
         return (self.store.move(action_id, st.PENDING, st.RUNNING, decided_by=who)

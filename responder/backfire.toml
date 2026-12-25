@@ -14,7 +14,9 @@ budget_window = 600        # seconds
 [budgets]                  # automatic actions allowed per window
 block_ip = 5
 disable_user = 2
+revoke_cert = 20           # it only hurts whoever forged it; the limit is for the server's sake
 
 [ttl]                      # seconds until an action undoes itself
 block_ip = 900
 disable_user = 1800
+revoke_cert = 0            # 0: only a person undoes it, or the certificate would work again
