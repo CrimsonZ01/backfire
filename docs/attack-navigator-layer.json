@@ -1,0 +1,95 @@
+{
+  "name": "Backfire",
+  "versions": {
+    "layer": "4.5",
+    "navigator": "5.1.0"
+  },
+  "domain": "enterprise-attack",
+  "description": "Techniques detected by Backfire and tested with real attacks in the lab.",
+  "filters": {
+    "platforms": [
+      "Windows"
+    ]
+  },
+  "sorting": 0,
+  "layout": {
+    "layout": "side",
+    "showName": true,
+    "showID": true
+  },
+  "hideDisabled": false,
+  "techniques": [
+    {
+      "techniqueID": "T1110.003",
+      "tactic": "credential-access",
+      "score": 1,
+      "color": "#5bc4e8",
+      "comment": "Rules 100200 and 100201. Blocks the address.",
+      "enabled": true,
+      "showSubtechniques": false
+    },
+    {
+      "techniqueID": "T1558.004",
+      "tactic": "credential-access",
+      "score": 1,
+      "color": "#5bc4e8",
+      "comment": "Rule 100220. Blocks the address; the named account is left alone.",
+      "enabled": true,
+      "showSubtechniques": false
+    },
+    {
+      "techniqueID": "T1558.003",
+      "tactic": "credential-access",
+      "score": 1,
+      "color": "#5bc4e8",
+      "comment": "Rule 100210. Blocks the address; disabling the account needs approval.",
+      "enabled": true,
+      "showSubtechniques": false
+    },
+    {
+      "techniqueID": "T1649",
+      "tactic": "credential-access",
+      "score": 1,
+      "color": "#5bc4e8",
+      "comment": "Rules 100230 to 100234. The server suspends forged certificates on its own.",
+      "enabled": true,
+      "showSubtechniques": false
+    },
+    {
+      "techniqueID": "T1003.006",
+      "tactic": "credential-access",
+      "score": 1,
+      "color": "#5bc4e8",
+      "comment": "Rule 100240. Disables the account.",
+      "enabled": true,
+      "showSubtechniques": false
+    },
+    {
+      "techniqueID": "T1110",
+      "tactic": "credential-access",
+      "showSubtechniques": true,
+      "enabled": true
+    },
+    {
+      "techniqueID": "T1558",
+      "tactic": "credential-access",
+      "showSubtechniques": true,
+      "enabled": true
+    },
+    {
+      "techniqueID": "T1003",
+      "tactic": "credential-access",
+      "showSubtechniques": true,
+      "enabled": true
+    }
+  ],
+  "legendItems": [
+    {
+      "label": "Detected, with an automatic or approved response",
+      "color": "#5bc4e8"
+    }
+  ],
+  "showTacticRowBackground": false,
+  "selectTechniquesAcrossTactics": false,
+  "selectSubtechniquesWithParent": false
+}

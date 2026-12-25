@@ -1,10 +1,12 @@
 # Resultados de las pruebas
 
+[English](../en/test-results.md) | [Volver a la portada](../../README.es.md)
+
 25 de diciembre de 2026. El laboratorio se montó **desde cero con una copia limpia del repositorio**, y las pruebas se pasaron sobre él.
 
 | Qué | Resultado |
 |---|---|
-| Motor, reglas simuladas y servidor del panel | 62 de 62 |
+| Motor, reglas simuladas y servidor del panel | 63 de 63 |
 | Montaje de Wazuh y el motor | 47 segundos, y casi 2 minutos más hasta que Wazuh atiende |
 | Montaje del servidor: Windows, dominio, autoridad de certificados y agente | 24 minutos sin tocar nada |
 | Reglas en el Wazuh recién instalado | 51 de 51 |
@@ -14,7 +16,7 @@
 
 Los tiempos del circuito son los de un servidor que acaba de instalarse. El día anterior, en el laboratorio de siempre, fueron de 4 a 13 segundos.
 
-No incluye la máquina de Kali, que se prepara aparte. Los ataques de verdad están en los informes de [pentest](informes/pentest.md) y de [incidente](informes/incidente.md).
+No incluye la máquina de Kali, que se prepara aparte. Los ataques de verdad están en los informes de [pentest](informe-pentest.md) y de [incidente](informe-incidente.md).
 
 ## Salidas
 

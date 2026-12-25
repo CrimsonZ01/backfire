@@ -1,5 +1,7 @@
 # Informe de incidente: compromiso del dominio corp.lab
 
+[English](../en/incident-report.md) | [Volver a la portada](../../README.es.md)
+
 | | |
 |---|---|
 | **Autor** | CrimsonZ01 |
@@ -9,7 +11,7 @@
 | **Origen** | 10.10.10.130 |
 | **Entorno** | Ejercicio en un laboratorio propio y aislado |
 
-La misma actividad, vista desde el atacante, está en el [informe de pentest](pentest.md).
+La misma actividad, vista desde el atacante, está en el [informe de pentest](informe-pentest.md).
 
 ## 1. Resumen
 
@@ -23,7 +25,7 @@ La conclusión más útil es otra. **El ataque con certificados dejó rastro dos
 
 ## 2. Cronología
 
-Horas de España. El detalle en UTC está en [cronologia.csv](cronologia.csv).
+Horas de España. El detalle en UTC está en [timeline.csv](../timeline.csv).
 
 | Hora | Qué ocurrió | Quién |
 |---|---|---|
@@ -68,9 +70,9 @@ Los bloqueos se retiraron **a propósito**, para probar las cinco técnicas en u
 
 ## 4. Cómo respondió el SOC
 
-![Panel con las siete decisiones del motor](../capturas/05-dcsync-panel.png)
+![Las siete decisiones del motor al terminar el incidente](../img/incident-panel-es.png)
 
-*El panel tal como era ese día. Después se rediseñó; el actual está en el [README](../../README.md#el-panel).*
+<sub>Los registros originales del incidente, en la versión actual del panel.</sub>
 
 | Técnica | Alerta | Orden enviada | Aplicada en el servidor | ¿El atacante ya tenía su objetivo? |
 |---|---|---|---|---|
@@ -80,7 +82,7 @@ Los bloqueos se retiraron **a propósito**, para probar las cinco técnicas en u
 | Inicio de sesión con certificado | 1,0 s | En espera | — | Sí, en el propio evento |
 | DCSync | 1,0 s | 3,7 s | 6,2 s | Sí |
 
-Los tiempos se cuentan desde el evento de Windows que activó cada regla.
+Los tiempos se cuentan desde el evento de Windows que activó cada regla. El panel muestra unos algo mayores porque cuenta hasta que el motor recibe la confirmación.
 
 ### Lo que funcionó
 
@@ -102,7 +104,7 @@ Los tiempos se cuentan desde el evento de Windows que activó cada regla.
 2. La plantilla `BackfireVPN` permitía a cualquier usuario pedir un certificado a nombre de otro.
 3. `svc_backup` tenía permisos de replicación que no necesitaba.
 
-El detalle técnico y las correcciones están en el [informe de pentest](pentest.md).
+El detalle técnico y las correcciones están en el [informe de pentest](informe-pentest.md).
 
 ## 6. Qué habría que hacer
 
@@ -183,7 +185,7 @@ Con las reglas nuevas y el motor revocando por su cuenta, **el atacante volvió 
 
 Faltaron 3,4 segundos. El atacante no usó ninguna automatización: escribió los comandos a mano.
 
-![Alertas del segundo intento: la revocación llega después de la entrada](../capturas/07-cert-tarde-wazuh.png)
+![Alertas del segundo intento: la revocación llega después de la entrada](../img/6-certificate-late-alert.png)
 
 La causa fue el recorrido. El aviso salía del servidor, pasaba por Wazuh y por el motor, y volvía al servidor para arrancar un script que tardó casi nueve segundos en frío. Acelerarlo no bastaba, porque siempre sería una carrera entre ese viaje y una persona.
 
@@ -206,9 +208,9 @@ La petición dio error de tiempo de espera y el atacante no llegó a recibir el 
 | 14:22:26,65 | **El servidor lo suspende por su cuenta** (alerta 100234) | 0,36 s |
 | 14:22:30,80 | El atacante lo usa y **Windows lo rechaza**: «The certificate is revoked» (alerta 100233) | 4,5 s |
 
-![Alertas del cuarto intento: suspendido, y rechazado al usarlo](../capturas/08-cert-parado-wazuh.png)
+![Alertas del cuarto intento: suspendido, y rechazado al usarlo](../img/7-certificate-stopped-alert.png)
 
-![El atacante tiene el certificado, pero el controlador no lo acepta](../capturas/08-cert-parado-kali.png)
+![El atacante tiene el certificado, pero el controlador no lo acepta](../img/7-certificate-stopped-attack.png)
 
 Se comprobó en el servidor que desde el equipo atacante no hubo ningún inicio de sesión como administrador.
 

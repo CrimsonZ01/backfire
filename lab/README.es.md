@@ -1,5 +1,7 @@
 # Laboratorio
 
+[English](README.md) | [Volver a la portada](../README.es.md)
+
 | Máquina | Dirección | Dónde |
 |---|---|---|
 | Wazuh y motor de respuesta | 10.10.10.1 (este PC) | Docker |

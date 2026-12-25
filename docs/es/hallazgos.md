@@ -1,6 +1,8 @@
 # Fallos que encontré al construirlo
 
-Cada uno apareció al probar contra el sistema real, no leyendo el código.
+[English](../en/lessons-learned.md) | [Volver a la portada](../../README.es.md)
+
+Cada uno apareció al poner el sistema en marcha, no leyendo el código.
 
 ## 1. Las reglas de password spraying se podían silenciar
 

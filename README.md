@@ -1,112 +1,161 @@
-# Backfire
+<p align="center"><img src="responder/backfire/web/icon.svg" width="84" alt=""></p>
+<h1 align="center">Backfire</h1>
+<p align="center"><b>An Active Directory SOC that responds to attacks on its own,<br>and gets attacked itself to see whether its defence can be turned against its owner.</b></p>
 
-[![Pruebas](https://github.com/CrimsonZ01/backfire/actions/workflows/tests.yml/badge.svg)](https://github.com/CrimsonZ01/backfire/actions/workflows/tests.yml)
+<p align="center">
+<a href="https://github.com/CrimsonZ01/backfire/actions/workflows/tests.yml"><img src="https://github.com/CrimsonZ01/backfire/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+<img src="https://img.shields.io/badge/Wazuh-4.14-3595f6" alt="Wazuh 4.14">
+<img src="https://img.shields.io/badge/Python-3.13%2C%20no%20dependencies-3776ab" alt="Python 3.13, no dependencies">
+<img src="https://img.shields.io/badge/Windows%20Server-2022-0078d4" alt="Windows Server 2022">
+<a href="#detections"><img src="https://img.shields.io/badge/MITRE%20ATT%26CK-5%20techniques-c8372d" alt="MITRE ATT&CK, 5 techniques"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-555" alt="MIT licence"></a>
+</p>
 
-Un SOC para Active Directory que responde solo a los ataques. Y que también es atacado, para comprobar si su propia defensa se puede volver en su contra.
+<p align="center"><b>English</b> | <a href="README.es.md">Español</a></p>
 
-> **Estado.** El laboratorio completo funciona y se ha probado con **ataques reales**. En la primera ronda el SOC detectó las cinco técnicas y no desactivó a ningún inocente, pero no impidió ninguna. Tras dos rondas de mejoras, el ataque de certificados, que daba el control total del dominio, **ya no funciona**: el servidor suspendió el certificado falso en 0,36 segundos y rechazó al atacante cuando intentó usarlo. Está contado, con los intentos fallidos incluidos, en el [informe de pentest](docs/informes/pentest.md) y en el [informe de incidente](docs/informes/incidente.md).
+![Replay of the five attacks as the panel saw them](docs/img/replay-en.gif)
 
-## La idea
+<sub>Replay of the session of 24 December 2026. Every action appears in the order, and with the times, it really had.</sub>
 
-Muchos laboratorios desactivan la cuenta o bloquean la IP que aparece en la alerta. Pero a veces ese dato lo elige el atacante: con AS-REP roasting puede nombrar cuentas ajenas sin tener ninguna credencial. Si el SOC castiga a quien aparece, el atacante consigue un bloqueo masivo gratis.
+## Results
 
-Backfire trae dos perfiles para comparar:
+| | |
+|---|---|
+| **Attacks launched** | Five real techniques from Kali against a Windows Server 2022 domain |
+| **Detected** | Five of five, in 1 to 1.4 seconds |
+| **Stopped in the first round** | None. Every response arrived when the attacker already had what they wanted |
+| **After two rounds of improvements** | The certificate attack, which gave full control of the domain, **no longer works**: the server suspended the forged certificate in 0.36 seconds and turned the attacker away |
+| **Innocent accounts disabled** | None. With the usual playbook, five out of five |
+| **Built again from a clean clone** | 24 minutes unattended, and every test passes |
+
+## Where to look
+
+| If you care about | Start here |
+|---|---|
+| How each attack went, with screenshots | [Attacks, step by step](docs/en/attacks.md) |
+| Offensive work: what was exploited and how to fix it | [Pentest report](docs/en/pentest-report.md) |
+| Incident response | [Incident report](docs/en/incident-report.md) |
+| Detection engineering | [Wazuh rules](detections/wazuh/backfire_rules.xml) and [Sigma rules](detections/sigma), with their tests |
+| Python | [Response engine](responder/backfire) and [its tests](responder/tests) |
+| PowerShell and automation | [Lab](lab), from an empty PC to a working domain |
+| What went wrong along the way | [Eleven failures and how they were fixed](docs/en/lessons-learned.md) |
+
+## The idea
+
+Many home labs disable the account, or block the address, that appears in the alert. But sometimes the attacker chooses that value: with AS-REP roasting they can name other people's accounts without holding a single credential. If the SOC punishes whoever appears, the attacker gets a mass lockout for free.
+
+Backfire ships two profiles so they can be compared:
 
 | | `naive` | `hardened` |
 |---|---|---|
-| Cuenta que desactiva | Cualquiera que aparezca | Solo la que se autenticó |
-| Activos protegidos | Los que protege el servidor | Además, IPs y cuentas en el motor |
-| Límite de acciones automáticas | No | Sí; al agotarse decide una persona |
-| Marcha atrás automática | Sí | Sí |
+| Which account it disables | Whichever appears | Only the one that authenticated |
+| Protected assets | Those the server protects | Also addresses and accounts in the engine |
+| Limit of automatic actions | No | Yes. Once spent, a person decides |
+| Undoes itself | Yes | Yes |
 
-Con los mismos cinco eventos inyectados y el controlador de dominio real, `naive` desactivó las cinco cuentas inocentes. `hardened`, ninguna. Los dos bloquearon la IP.
+Given the same five injected events and the real domain controller, `naive` disabled all five innocent accounts. `hardened` disabled none. Both blocked the address.
 
-## El panel
+## How it works
 
-![Panel de Backfire con las acciones de los ataques reales](docs/capturas/panel.png)
+![Architecture](docs/img/architecture-en.png)
 
-Pone primero lo que espera a una persona y cuenta de cada acción qué ha pasado, por qué se decidió así y cuánto tardó cada paso. Se puede buscar por cuenta, IP, técnica o regla (`cuenta:carlos.diaz estado:aplicada`), filtrar y exportar a CSV.
+1. Kali attacks the domain controller.
+2. The Wazuh agent sends the Windows events, and Wazuh detects with its own rules, also written in Sigma.
+3. The engine receives a signed alert and decides which data can be trusted and what it deserves.
+4. The order travels through the Wazuh API. Before obeying, the server checks for itself that the account is not protected, or that the certificate really lets someone log on as another person.
+5. The server reports what it actually did. Until then the action is shown as "sent, not confirmed".
 
-Los nombres que muestra los elige a veces el atacante, así que la página nunca los interpreta como código, y el navegador tiene prohibido ejecutar nada que no venga del propio panel.
+Actions expire and undo themselves. The exception is revoking a forged certificate: if that expired, it would work for the attacker again.
 
-<sub>Acciones reales del 24 de diciembre de 2026, reunidas de dos sesiones del laboratorio.</sub>
+Some things cannot wait for that round trip. The server checks every certificate it issues on its own, and suspends at once any that let someone log on as another person. The engine records it and lets a person undo it.
 
-## Cómo funciona
+## The attacks
 
-```mermaid
-flowchart LR
-    K[Kali] -->|ataque| DC[Controlador de dominio]
-    DC -->|eventos| W[Wazuh]
-    W -->|alerta firmada| B[Backfire]
-    B -->|automática o con aprobación| W2[API de Wazuh]
-    W2 -->|orden| DC
-    DC -->|resultado real| W
+| Attack | What the attacker got | Alert | Response |
+|---|---|---|---|
+| [Password spraying](docs/en/attacks.md#1-password-spraying) | The password of an employee | 1.4 s | Address blocked |
+| [AS-REP roasting](docs/en/attacks.md#2-as-rep-roasting) | A hash to crack offline | 1.2 s | Address blocked. The named account, left alone |
+| [Kerberoasting](docs/en/attacks.md#3-kerberoasting) | A ticket of a service account | 1.0 s | Address blocked. The account, up to a person |
+| [Forged certificate](docs/en/attacks.md#4-forged-certificate-adcs-esc1) | A session as domain administrator | 1.0 s | Up to a person. Disabling the administrator, refused |
+| [DCSync](docs/en/attacks.md#5-dcsync) | The master key of the domain | 1.0 s | Account disabled |
+
+The certificate attack was repeated after each round of improvements. This is how it ended:
+
+| The attacker holds the certificate, but the controller turns them away | The server had suspended it 0.36 seconds after issuing it |
+|---|---|
+| ![Kali: the domain controller rejects the certificate](docs/img/7-certificate-stopped-attack.png) | ![Backfire: suspended by the server on its own](docs/img/7-certificate-stopped-panel-en.png) |
+
+## What the analyst sees
+
+![The panel, with the certificate that the server suspended on its own](docs/img/panel-en.png)
+
+| | |
+|---|---|
+| ![Search and filters](docs/img/search-en.png) | ![Approval of an action](docs/img/approve-en.png) |
+| Search by account, address, technique or rule, and combine filters | What could hurt someone innocent waits for a person |
+| ![The five attacks in Wazuh](docs/img/wazuh-alerts.png) | ![Light theme](docs/img/light-en.png) |
+| The five attacks in Wazuh, with the original alerts | Light theme |
+| ![Wazuh dashboard: severity and ATT&CK techniques](docs/img/wazuh-dashboard.png) | <p align="center"><img src="docs/img/phone-en.png" width="230" alt="The panel on a phone"></p> |
+| The same half hour by severity and by ATT&CK technique | It also works on a phone, in English and Spanish |
+
+Some of the names it shows are chosen by the attacker, so the page never treats them as code, and the browser is forbidden to run anything that does not come from the panel itself.
+
+## Detections
+
+| Technique | ATT&CK | Rule | Response |
+|---|---|---|---|
+| Password spraying | T1110.003 | 100200, 100201 | Blocks the address |
+| AS-REP roasting | T1558.004 | 100220 | Blocks the address |
+| Kerberoasting | T1558.003 | 100210 | Blocks the address. The account, with approval |
+| Certificate requested in another name (ADCS) | T1649 | 100231 | Disabling the account, with approval |
+| Certificate issued in another name (ADCS) | T1649 | 100232, 100234 | The server suspends it at once. If it has not, the engine orders it |
+| Certificate logon (ADCS) | T1649 | 100230 | Everything with approval |
+| Certificate rejected, for instance because it was revoked | T1649 | 100233 | Only warns |
+| DCSync | T1003.006 | 100240 | Disables the account |
+
+[Open the coverage in ATT&CK Navigator](https://mitre-attack.github.io/attack-navigator/#layerURL=https%3A%2F%2Fraw.githubusercontent.com%2FCrimsonZ01%2Fbackfire%2Fmain%2Fdocs%2Fattack-navigator-layer.json).
+
+### Known blind spots
+
+What it would miss today, or see badly:
+
+- **Slow or distributed password spraying.** The rule needs 8 different users failing from the same address within 2 minutes.
+- **Kerberoasting with AES encryption.** It only looks for RC4 tickets.
+- **DCSync from a machine account.** They are left out so as not to confuse them with domain controllers.
+- **A certificate used instantly.** The server takes less than a second to suspend a forged one. A program that requests and uses it in a single step could get ahead. The real cure is to fix the template.
+- **Programs that request certificates for others.** In a company with Intune or NDES that is normal, and those accounts would have to be excluded.
+- **Networks with several controllers.** Here the authority and the controller are the same server, so a revocation counts at once. Elsewhere, each controller may accept the certificate until it refreshes its copy of the list.
+- **Legitimate certificates.** It warns about any certificate logon, normal ones included. That is why every response to that alert needs approval.
+
+Also, the lab has only been built on one PC.
+
+## Tests
+
+| What | How | Latest result |
+|---|---|---|
+| Engine, rules and panel server, without the lab | `cd responder`, then `python -m unittest discover -s tests` with `PYTHONPATH=.:tests` | 63 of 63 |
+| Rules in the real Wazuh | `lab\test-rules.ps1` | 51 of 51 |
+| Response on the real server | `lab\vm.ps1 test` | 55 of 55 |
+| The whole circuit | `lab\test-circuit.ps1` | Correct |
+
+The results are from 25 December 2026. Those of the lab were obtained after building it from scratch from a clean clone. The full output is in [test results](docs/en/test-results.md).
+
+## Build it
+
+It fits in a PC with 16 GB of RAM. Instructions in [lab/README.md](lab/README.md).
+
+> [!WARNING]
+> This lab is **vulnerable on purpose**. Use it only in the isolated network it creates, never connected to the internet.
+
+```
+responder/    response engine and panel, in Python with no external dependencies
+detections/   Wazuh and Sigma rules, with test events
+lab/          Wazuh in Docker, domain and Kali in VMware
+docs/         reports, attacks step by step, lessons learned and test results
 ```
 
-1. Wazuh detecta con reglas propias, escritas también en Sigma.
-2. El motor decide qué dato de la alerta es de fiar y qué acción merece.
-3. Antes de ejecutar la orden, el agente comprueba por sí mismo que la cuenta no esté protegida, o que el certificado sirva de verdad para entrar como otro.
-4. El servidor informa del resultado. Hasta entonces la acción consta como «sin confirmar».
-5. Las acciones caducan y se deshacen solas. La excepción es revocar un certificado falso: si caducara, volvería a servirle al atacante.
-6. Hay cosas que no pueden esperar ese viaje. El servidor revisa por su cuenta cada certificado que emite y suspende al momento los que sirven para entrar como otro. El motor lo registra y permite deshacerlo.
+## Credits
 
-| Técnica | ATT&CK | Regla | Respuesta |
-|---|---|---|---|
-| Password spraying | T1110.003 | 100200, 100201 | Bloquea la IP |
-| AS-REP roasting | T1558.004 | 100220 | Bloquea la IP |
-| Kerberoasting | T1558.003 | 100210 | Bloquea la IP; la cuenta, con aprobación |
-| Petición de certificado a nombre de otro (ADCS) | T1649 | 100231 | Desactivar la cuenta, con aprobación |
-| Certificado emitido a nombre de otro (ADCS) | T1649 | 100232, 100234 | El servidor lo suspende al momento; si no lo ha hecho, lo ordena el motor |
-| Inicio de sesión con certificado (ADCS) | T1649 | 100230 | Todo con aprobación |
-| Certificado rechazado, por ejemplo por estar revocado | T1649 | 100233 | Solo avisa |
-| DCSync | T1003.006 | 100240 | Desactiva la cuenta |
+It uses [Wazuh](https://github.com/wazuh/wazuh) and its official Docker deployment. The idea of planting controlled flaws in the domain comes from [PurpleForest](https://github.com/zebracherry/PurpleForest) and [GOAD](https://github.com/Orange-Cyberdefense/GOAD).
 
-## Puntos ciegos conocidos
-
-Lo que hoy no vería, o vería mal:
-
-- **Password spraying lento o repartido.** La regla necesita 8 usuarios distintos fallando desde la misma IP en 2 minutos.
-- **Kerberoasting con cifrado AES.** Solo busca tickets RC4.
-- **DCSync desde una cuenta de equipo.** Las excluye para no confundirlas con los controladores de dominio.
-- **Certificado usado al instante.** El servidor tarda menos de un segundo en suspender uno falso. Un programa que lo pida y lo use en un solo paso podría adelantarse. Lo que lo evita del todo es corregir la plantilla.
-- **Programas que piden certificados para otros.** En una empresa con Intune o NDES es normal, y habría que excluir esas cuentas para no suspender certificados buenos.
-- **Redes con varios controladores.** Aquí la autoridad de certificados y el controlador son el mismo servidor, y la revocación vale al momento. En otra red, cada controlador puede seguir aceptando el certificado hasta que renueve su copia de la lista.
-- **Certificados legítimos.** Avisa ante cualquier inicio de sesión con certificado, también los normales. Por eso toda respuesta a esa alerta necesita aprobación.
-
-Además, el laboratorio solo se ha montado en un equipo.
-
-## Lo que aprendí construyéndolo
-
-Once fallos que solo aparecieron al probar el sistema en marcha, entre ellos reglas que un atacante podía silenciar y un panel que daba por contenida una cuenta activa: [docs/hallazgos.md](docs/hallazgos.md).
-
-## Pruebas
-
-| Qué | Cómo | Último resultado |
-|---|---|---|
-| Motor, reglas y servidor del panel, sin laboratorio | `cd responder` y `python -m unittest discover -s tests` con `PYTHONPATH=.:tests` | 62 de 62 |
-| Reglas en el Wazuh real | `lab\test-rules.ps1` | 51 de 51 |
-| Respuesta en el servidor real | `lab\vm.ps1 test` | 55 de 55 |
-| Circuito completo | `lab\test-circuit.ps1` | Correcto |
-
-Los resultados son del 25 de diciembre de 2026, con el laboratorio montado desde cero a partir de una copia limpia del repositorio. Las salidas completas están en [docs/pruebas.md](docs/pruebas.md).
-
-## Montarlo
-
-Cabe en un PC con 16 GB de RAM. Instrucciones en [lab/README.md](lab/README.md).
-
-Es un laboratorio **vulnerable a propósito**. Úsalo solo en la red aislada que crea, nunca conectado a internet.
-
-## Estructura
-
-- `responder/` motor de respuesta en Python, sin dependencias externas
-- `detections/` reglas en Sigma y Wazuh, y eventos de prueba
-- `lab/` Wazuh en Docker, dominio y Kali en VMware
-- `docs/` informes, hallazgos, capturas y resultados de las pruebas
-
-## Créditos
-
-Usa [Wazuh](https://github.com/wazuh/wazuh) y su despliegue oficial en Docker. La idea de activar fallos controlados en el dominio viene de [PurpleForest](https://github.com/zebracherry/PurpleForest) y [GOAD](https://github.com/Orange-Cyberdefense/GOAD).
-
-## Licencia
-
-[MIT](LICENSE).
+[MIT](LICENSE) licence.
