@@ -265,6 +265,25 @@ class AttackTheSoc(unittest.TestCase):
             (a,) = hard.handle(alert("100240", name, ip=None))
             self.assertEqual((a["state"], self.disabled(hard)), ("denied", set()), name)
 
+    def test_waiting_for_a_person_does_not_shield_an_account(self):
+        """Kerberoasting with your own account parked it, and the answer to DCSync got lost."""
+        e, clock = engine()
+        parked = e.handle(alert("100210", id="1.1"))[1]
+        self.assertEqual((parked["target"], parked["state"]), ("jdoe", "pending"))
+        clock.now += 3600
+        done, = e.handle(alert("100240", id="1.2"))
+        self.assertEqual(e.executor.calls[-1], ("apply", "disable_user", "jdoe"))
+        # The same record, explained by the second alert and counted in today's budget.
+        self.assertEqual((done["id"], done["state"], done["verdict"], done["created"], done["alert_id"]),
+                         (parked["id"], "active", "auto", clock.now, "1.2"))
+        self.assertEqual(e.store.recent_auto("disable_user", clock.now - 600), 1)
+
+    def test_with_the_budget_spent_what_waits_keeps_waiting(self):
+        e, _ = engine(budgets={"disable_user": 0})
+        parked = e.handle(alert("100210", id="1.1"))[1]
+        self.assertEqual(e.handle(alert("100240", id="1.2")), [])
+        self.assertEqual(e.store.action(parked["id"])["state"], "pending")
+
     def test_a_certificate_in_the_name_of_a_victim_does_not_touch_the_victim(self):
         for requester, expected in (("CORP\\jdoe", [("disable_user", "jdoe", "pending")]),
                                     ("CORP\\Administrator", [("disable_user", "administrator", "denied")])):

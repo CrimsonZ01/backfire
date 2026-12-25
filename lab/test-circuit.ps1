@@ -1,5 +1,6 @@
 # End to end, without attacking anything: made-up events enter Wazuh as if DC01 had
 # reported them, and the real server must apply, confirm and undo the response.
+# The engine disables two accounts every ten minutes at most: a third run in that time gets stuck.
 param([string]$User = 'nora.cano', [string]$Address = '10.10.10.251', [switch]$KeepApplied)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
@@ -35,15 +36,22 @@ while (-not ((docker exec $manager /var/ossec/bin/agent_control -l) -match 'Name
     Start-Sleep 3
 }
 docker cp "$root\detections\replay.py" "${manager}:/tmp/replay.py" | Out-Null
+$dcsync = @{ system = @{ eventID = '4662'; severityValue = 'AUDIT_SUCCESS' }
+    eventdata = @{ subjectUserName = $User; accessMask = '0x100'; properties = '{1131f6ad-9c07-11d1-f79f-00c04fc2dcd2}' } }
+$kerberoast = @{ system = @{ eventID = '4769'; severityValue = 'AUDIT_SUCCESS' }
+    eventdata = @{ targetUserName = "$User@CORP.LAB"; serviceName = 'svc_backup'; ticketEncryptionType = '0x17'; status = '0x0' } }
 $tests = @(
-    @{ name = "disable $User"; kind = 'disable_user'; target = $User; events = @(@{
-        system = @{ eventID = '4662'; severityValue = 'AUDIT_SUCCESS' }
-        eventdata = @{ subjectUserName = $User; accessMask = '0x100'; properties = '{1131f6ad-9c07-11d1-f79f-00c04fc2dcd2}' } }) },
+    # Something less serious leaves the account waiting for a person first: that must not shield it.
+    @{ name = "disable $User"; kind = 'disable_user'; target = $User; before = @($kerberoast); events = @($dcsync) },
     @{ name = "block $Address"; kind = 'block_ip'; target = $Address; events = @(1..10 | ForEach-Object { @{
         system = @{ eventID = '4771'; severityValue = 'AUDIT_FAILURE' }
         eventdata = @{ targetUserName = "user$_"; status = '0x18'; ipAddress = "::ffff:$Address" } } }) }
 )
 foreach ($t in $tests) {
+    if ($t.before) {
+        Send-Event $t.before
+        $null = Wait-Action $t.kind $t.target { param($x) $x.state -eq 'pending' }
+    }
     Send-Event $t.events
     $a = Wait-Action $t.kind $t.target { param($x) $x.state -eq 'active' -and $x.confirmed }
     Show $t.name $a

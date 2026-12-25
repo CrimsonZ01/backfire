@@ -54,6 +54,9 @@ class Engine:
             for d in decide(alert, self.policy, lambda k: self.store.recent_auto(k, since)):
                 state = {AUTO: st.RUNNING, APPROVAL: st.PENDING}.get(d.verdict, st.DENIED)
                 action_id = self.store.add_action(alert, d, state, now)
+                if action_id is None and state == st.RUNNING:
+                    # Or an attacker would park their account first and act freely afterwards.
+                    action_id = self.store.escalate(alert, d, now)
                 if action_id is not None:
                     ready.append((action_id, state))
                 elif alert.event_time is not None:

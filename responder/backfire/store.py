@@ -59,6 +59,16 @@ class Store:
         except sqlite3.IntegrityError:
             return None
 
+    def escalate(self, alert, decision, now: float) -> int | None:
+        """What was waiting for a person no longer needs one. None if nothing was waiting."""
+        with self._lock:
+            rows = self._db.execute(
+                "UPDATE actions SET state='running', verdict=?, reason=?, alert_id=?, created=?"
+                " WHERE agent_id=? AND kind=? AND target=? AND state='pending' RETURNING id",
+                (decision.verdict, decision.reason, alert.id, now,
+                 alert.agent_id, decision.kind, decision.target)).fetchall()
+        return rows[0][0] if rows else None
+
     def record_done(self, alert, kind: str, target: str, now: float) -> None:
         """The host acted by itself. If an order was on its way, its times are corrected."""
         settled = self._run(
