@@ -106,7 +106,8 @@ class Server(unittest.TestCase):
 
     def test_only_the_files_of_the_panel_are_served(self):
         for path, kind in (("/", "text/html"), ("/app.css", "text/css"),
-                           ("/app.js", "text/javascript"), ("/icon.svg", "image/svg+xml")):
+                           ("/app.js", "text/javascript"), ("/text.js", "text/javascript"),
+                           ("/icon.svg", "image/svg+xml")):
             status, body, headers = self.ask("GET", path)
             self.assertEqual((status, headers["Content-Type"].split(";")[0]), (200, kind))
             self.assertTrue(body)
@@ -124,18 +125,37 @@ class Server(unittest.TestCase):
         self.assertNotRegex(page.decode(), r"<script(?![^>]* src=)|<style|\sstyle=|\son\w+=")
 
     def test_the_panel_has_words_for_everything_the_engine_says(self):
-        script, page = (self.ask("GET", path)[1].decode() for path in ("/app.js", "/"))
+        script, page, text = (self.ask("GET", path)[1].decode() for path in ("/app.js", "/", "/text.js"))
+        words = json.loads(text.split("=", 1)[1].rstrip(";\n"))
         reasons = re.findall(r'(?:AUTO|APPROVAL|DENY), "([^"]+)"', inspect.getsource(policy))
         self.assertGreater(len(reasons), 5)
-        for reason in (*reasons, store._BY_ITSELF):
-            self.assertIn(f'"{reason}": "', script)
+        states = {*store._OPEN, store.REVERTED, store.FAILED, store.DENIED, store.REJECTED}
+        for language in words.values():
+            self.assertLessEqual({*reasons, store._BY_ITSELF}, set(language["reasons"]))
+            self.assertLessEqual(states, set(language["states"]))
+            self.assertEqual(set(language["techniques"]), set(policy._HARDENED))
+            self.assertEqual(set(language["kinds"]), set(policy.Policy().ttl))
         for technique in policy._HARDENED:
-            self.assertIn(f"{technique}: [", script)
-        for state in (*store._OPEN, store.REVERTED, store.FAILED, store.DENIED, store.REJECTED):
-            self.assertIn(f'{state}: "', script)
+            self.assertIn(f"{technique}: \"T", script)
         for kind in policy.Policy().ttl:
-            self.assertIn(f'{kind}: "', script)
             self.assertIn(f'id="i-{kind}"', page)
+
+    def test_both_languages_of_the_panel_say_the_same(self):
+        script, page, text = (self.ask("GET", path)[1].decode() for path in ("/app.js", "/", "/text.js"))
+        words = json.loads(text.split("=", 1)[1].rstrip(";\n"))
+
+        def outline(value):
+            if isinstance(value, dict):
+                return {key: outline(inner) for key, inner in value.items()}
+            if isinstance(value, list):
+                return [outline(inner) for inner in value]
+            self.assertTrue(value.strip())
+            return sorted(re.findall(r"\{\w+\}", value))
+        self.assertEqual(outline(words["en"]), outline(words["es"]))
+        # Every word the page asks for exists, and nothing is left written in the page itself.
+        asked = {*re.findall(r'data-(?:t|label)="(\w+)"', page), *re.findall(r"\bL\.(\w+)", script)}
+        self.assertLessEqual(asked, set(words["en"]))
+        self.assertNotRegex(script.split("*/", 1)[-1], r'"[^"\n]*[áéíóúñ¿¡][^"\n]*"')
 
     def test_wazuh_integration_is_accepted(self):
         path = str(ROOT / "lab/docker/integrations/custom-backfire")

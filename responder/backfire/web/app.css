@@ -71,7 +71,7 @@ button:disabled { opacity: .45; cursor: default; }
 .signin .wrong:empty { display: none; }
 .signin .primary { min-height: 42px; margin-top: 6px; }
 .hint { margin-top: 10px; font-size: 13px; color: var(--ink-3); }
-.hint code { color: var(--ink-2); }
+.signin .language { justify-self: start; margin: 14px 0 0 -9px; }
 
 /* ---- The frame ---- */
 .app { height: 100%; display: grid; grid-template: "bar bar bar" 56px "rail work detail" minmax(0, 1fr) / 232px minmax(0, 1fr) auto; }

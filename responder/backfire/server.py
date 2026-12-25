@@ -20,6 +20,7 @@ MAX_BRACKETS = 500
 # The whole panel. Nothing else is ever read from disk, so there is no path to walk out of.
 _WEB = {"/": ("index.html", "text/html; charset=utf-8"),
         "/app.css": ("app.css", "text/css; charset=utf-8"),
+        "/text.js": ("text.js", "text/javascript; charset=utf-8"),
         "/app.js": ("app.js", "text/javascript; charset=utf-8"),
         "/icon.svg": ("icon.svg", "image/svg+xml")}
 # No inline code and nothing from outside: a name that slipped into the page could not run.
